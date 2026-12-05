@@ -64,11 +64,11 @@ class AppIconAliasMappingTest {
             resolveAppIconLauncherAlias(packageName, "BiliPai Monet")
         )
         assertEquals(
-            "com.android.purebilibili.MainActivityAliasBlueSnowMaid",
+            "com.android.purebilibili.MainActivityAliasBiliPaiPink",
             resolveAppIconLauncherAlias(packageName, "icon_headphone")
         )
         assertEquals(
-            "com.android.purebilibili.MainActivityAliasBlueSnowMaid",
+            "com.android.purebilibili.MainActivityAliasBiliPaiPink",
             resolveAppIconLauncherAlias(packageName, "unknown")
         )
         assertEquals(
@@ -76,7 +76,7 @@ class AppIconAliasMappingTest {
             resolveAppIconLauncherAlias(packageName, "icon_bilipai", splashIconVisible = false)
         )
         assertEquals(
-            "com.android.purebilibili.MainActivityAliasBlueSnowMaidNoIcon",
+            "com.android.purebilibili.MainActivityAliasBiliPaiPinkNoIcon",
             resolveAppIconLauncherAlias(packageName, "unknown", splashIconVisible = false)
         )
         assertEquals(

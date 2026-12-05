@@ -56,6 +56,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
+import com.android.purebilibili.core.filter.observeAgentAvatar
 import coil3.request.crossfade
 import com.android.purebilibili.core.ui.LocalComponentMotionEnabled
 import com.android.purebilibili.core.ui.LocalAppThemeConfig
@@ -145,10 +146,12 @@ fun CommentSearchSheet(
     val allEntries = remember(searchPool) {
         val list = mutableListOf<CommentSearchEntry>()
         for (root in searchPool) {
-            if (root.aiBotFolded || root.repeatedReplyFolded) continue
-            list.add(CommentSearchEntry(reply = root, rootReply = null, isSubReply = false))
+            if (root.repeatedReplyFolded) continue
+            if (!root.agentHiddenThreadRoot) {
+                list.add(CommentSearchEntry(reply = root, rootReply = null, isSubReply = false))
+            }
             root.replies?.forEach { sub ->
-                if (sub.aiBotFolded || sub.repeatedReplyFolded) return@forEach
+                if (sub.agentHiddenThreadRoot || sub.repeatedReplyFolded) return@forEach
                 list.add(CommentSearchEntry(reply = sub, rootReply = root, isSubReply = true))
             }
         }
@@ -738,6 +741,7 @@ private fun CommentSearchAvatar(item: ReplyItem, modifier: Modifier = Modifier) 
     val avatarRequest = remember(context, face) {
         ImageRequest.Builder(context)
             .data(FormatUtils.fixImageUrl(face))
+            .observeAgentAvatar(face)
             .size(144, 144)
             .crossfade(true)
             .build()

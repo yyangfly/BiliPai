@@ -4,6 +4,8 @@ import com.android.purebilibili.core.network.NetworkModule
 import com.android.purebilibili.data.model.response.ReplyData
 import com.android.purebilibili.data.model.response.ReplyItem
 import kotlinx.serialization.json.contentOrNull
+import com.android.purebilibili.core.store.AgentFilterHit
+import com.android.purebilibili.core.store.AgentFilterStore
 import com.android.purebilibili.core.store.ContentFilterRules
 import com.android.purebilibili.core.store.ContentFilterScope
 import com.android.purebilibili.core.store.ContentFilterSnapshot
@@ -14,6 +16,7 @@ import com.android.purebilibili.core.store.ContentFilterReason
 import com.android.purebilibili.core.store.FilteredContentKind
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.io.IOException
 
 internal fun isGoodsReply(reply: ReplyItem): Boolean =
     reply.content.message.contains("https://gaoneng.bilibili.com/tetris") ||
@@ -34,20 +37,35 @@ class ReplyContentFilter(
     upMid: Long = 0L,
     currentMid: Long = TokenManager.accountIdentity.value.mid ?: 0L,
     private val foldDetectedReplies: Boolean = false,
-    detector: AiReplyDetector = AiReplyDetector(),
+    detector: AgentFilterEngine = AgentFilterEngine(),
     repeatedDetector: RepeatedReplyDetector = RepeatedReplyDetector(),
     private val recordHits: Boolean = false,
-    private val foldAiReplies: Boolean = foldDetectedReplies,
+    avatarMatchedAuthors: Set<Long> = emptySet(),
 ) {
     private val historySession = TokenManager.accountIdentity.value
-    private val aiFilterEnabled = rules.hideAiReplies
-    private val exemptAiAuthors = if (aiFilterEnabled) rules.aiReplyAllowedMids + upMid + currentMid else emptySet()
-    private val aiAuthors = if (aiFilterEnabled) {
-        detector.detectAuthors(evidence, exemptAiAuthors)
+    private val aiExcludedMids = rules.aiReplyAllowedMids
+    private val aiAssessments = if (rules.hideAiReplies) {
+        val textAssessments = detector.assess(
+            evidence, rules.aiReplyPolicy,
+            aiExcludedMids + rules.aiReplyConfirmedMids + rules.aiReplyRememberedMids + currentMid,
+            rules.aiReplyRevision, exemptFromScoring = upMid,
+        )
+        if (rules.aiReplyPolicy.whaleMaidAvatarEnabled && avatarMatchedAuthors.isNotEmpty()) {
+            textAssessments.toMutableMap().apply {
+                for (mid in avatarMatchedAuthors) {
+                    if (mid == currentMid) continue
+                    val text = textAssessments[mid]?.takeIf { it.hide }
+                    this[mid] = text?.copy(reasons = text.reasons + AgentAssessment.WHALE_MAID_AVATAR.reasons)
+                        ?: AgentAssessment.WHALE_MAID_AVATAR
+                }
+            }
+        } else textAssessments
     } else {
         detector.clear()
-        emptySet()
+        emptyMap()
     }
+    private val agentHits = linkedMapOf<Long, AgentFilterHit>()
+    val hiddenAgentReplies: Map<Long, AgentFilterHit> get() = agentHits
 
     private val repeatedFilterEnabled = rules.filterRepeatedReplies && rules.keywordFilteringEnabled
     private val exemptRepeatedAuthors = setOf(upMid, currentMid)
@@ -58,8 +76,10 @@ class ReplyContentFilter(
         emptySet()
     }
 
-    fun filter(replies: List<ReplyItem>): List<ReplyItem> {
-        val filtered = replies.mapNotNull { filter(it) }
+    fun filter(replies: List<ReplyItem>): List<ReplyItem> = filterList(replies, nested = false)
+
+    private fun filterList(replies: List<ReplyItem>, nested: Boolean): List<ReplyItem> {
+        val filtered = replies.mapNotNull { filter(it, nested = nested) }
         return if (filtered == replies) replies else filtered
     }
 
@@ -67,6 +87,8 @@ class ReplyContentFilter(
         reply: ReplyItem,
         keepThreadContext: Boolean = false,
         isThreadRoot: Boolean = false,
+        retainAgentContext: Boolean = keepThreadContext && isThreadRoot,
+        nested: Boolean = reply.root > 0L,
     ): ReplyItem? {
         val hardReason = when {
             rules.blocksUser(reply.member.mid.toLongOrNull() ?: 0L) -> ContentFilterReason.BLOCKED_USER
@@ -80,35 +102,60 @@ class ReplyContentFilter(
         }
 
         val mid = reply.authorMid()
-        val aiEligible = aiFilterEnabled && mid !in exemptAiAuthors
-        val aiManualMatch = aiEligible && mid in rules.aiReplyConfirmedMids
-        // 从已投影的预览进入楼中楼时，手动标记仍以当前设置为准。
-        val inheritedAiMatch = reply.aiBotFolded && !reply.aiManuallyFolded
-        val isAiBot = aiEligible && (aiManualMatch || mid in aiAuthors || inheritedAiMatch)
+        val verdict = agentVerdict(mid, reply.invisible)
+        val isAiBot = verdict != null
         val isRepeated = repeatedFilterEnabled && (
             reply.rpid in repeatedReplies || (reply.repeatedReplyFolded && mid !in exemptRepeatedAuthors)
         )
-        if (isAiBot && (foldAiReplies || !keepThreadContext)) {
-            record(reply, ContentFilterReason.AI_BOT)
-            if (!foldAiReplies) return null
+        if (verdict != null && recordHits && reply.rpid > 0L) {
+            agentHits.putIfAbsent(reply.rpid, AgentFilterHit(reply.rpid, mid, verdict.score, verdict.reasons, verdict.remember))
         }
-        if (isRepeated && (foldDetectedReplies || !keepThreadContext)) {
-            if (!isAiBot) record(reply, ContentFilterReason.REPEATED_REPLY)
+        if (!isAiBot && isRepeated && (foldDetectedReplies || !keepThreadContext)) {
+            record(reply, ContentFilterReason.REPEATED_REPLY)
             if (!foldDetectedReplies) return null
         }
 
-        val aiFolded = foldAiReplies && isAiBot
-        val aiManuallyFolded = aiFolded && aiManualMatch
-        val repeatedFolded = foldDetectedReplies && isRepeated
-        val children = reply.replies?.let(::filter)
-        return if (aiFolded == reply.aiBotFolded && aiManuallyFolded == reply.aiManuallyFolded &&
-            repeatedFolded == reply.repeatedReplyFolded && children === reply.replies
+        val children = reply.replies?.let { filterList(it, nested = true) }
+        val hiddenPreviewCount = if (rules.hideAiReplies) {
+            reply.agentHiddenPreviewCount + reply.replies.orEmpty().count { child ->
+                agentVerdict(child.authorMid(), child.invisible) != null
+            }
+        } else 0
+        if (isAiBot && !retainAgentContext) {
+            if (nested || reply.root > 0L) return null
+            val hasVisibleChild = children.orEmpty().any { !it.invisible }
+            val loadedChildren = reply.replies.orEmpty().distinctBy { it.rpid }.size + reply.agentHiddenPreviewCount
+            if (!hasVisibleChild && maxOf(reply.count, reply.rcount) <= loadedChildren) return null
+        }
+        val repeatedFolded = !isAiBot && foldDetectedReplies && isRepeated
+        return if (isAiBot == reply.agentHiddenThreadRoot && repeatedFolded == reply.repeatedReplyFolded &&
+            hiddenPreviewCount == reply.agentHiddenPreviewCount && children === reply.replies
         ) reply else reply.copy(
             replies = children,
-            aiBotFolded = aiFolded,
-            aiManuallyFolded = aiManuallyFolded,
+            agentHiddenThreadRoot = isAiBot,
+            agentHiddenPreviewCount = hiddenPreviewCount,
             repeatedReplyFolded = repeatedFolded,
         )
+    }
+
+    private fun agentVerdict(mid: Long, invisible: Boolean): AgentAssessment? {
+        if (!rules.hideAiReplies || invisible || mid <= 0L || mid in aiExcludedMids) return null
+        return when (mid) {
+            in rules.aiReplyConfirmedMids -> AgentAssessment.MANUALLY_BLOCKED
+            in rules.aiReplyRememberedMids -> AgentAssessment.AUTOMATICALLY_REMEMBERED
+            else -> aiAssessments[mid]?.takeIf { it.hide }
+        }
+    }
+
+    suspend fun persistAgentHits(hits: Collection<AgentFilterHit> = agentHits.values): Boolean {
+        if (hits.isEmpty()) return true
+        val context = NetworkModule.appContext ?: return false
+        if (historySession != TokenManager.accountIdentity.value) return false
+        return try {
+            AgentFilterStore.record(context, rules.aiReplyRevision, hits)
+        } catch (_: IOException) {
+            false
+        }
     }
 
     private fun record(reply: ReplyItem, reason: ContentFilterReason) {
@@ -169,7 +216,7 @@ internal suspend fun filterCommentRepliesIfEnabled(data: ReplyData): ReplyData {
             data.replies.orEmpty().asSequence() + data.hots.orEmpty().asSequence() +
             data.collectTopReplies().asSequence()
         val filter = ReplyContentFilter(
-            rules, evidence, upMid = data.upper?.mid ?: 0L, recordHits = true, foldAiReplies = true,
+            rules, evidence, upMid = data.upper?.mid ?: 0L, recordHits = true,
         )
         data.copy(
             replies = data.replies?.let(filter::filter),
@@ -184,6 +231,7 @@ internal suspend fun filterCommentRepliesIfEnabled(data: ReplyData): ReplyData {
                 )
             },
             upper = data.upper?.let { upper -> upper.copy(top = upper.top?.let { filter.filter(it) }) },
-        )
+            repliesBeforeDisplayFilter = data.replies?.size,
+        ).also { filter.persistAgentHits() }
     }
 }

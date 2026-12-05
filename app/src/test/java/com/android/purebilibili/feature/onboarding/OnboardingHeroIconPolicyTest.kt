@@ -7,16 +7,16 @@ import kotlin.test.assertEquals
 class OnboardingHeroIconPolicyTest {
 
     @Test
-    fun defaultIconUsesBlueSnowMaidRoundResource() {
-        val spec = resolveOnboardingHeroIconSpec("icon_blue_snow_maid")
+    fun defaultIconUsesBiliPaiPinkRoundResource() {
+        val spec = resolveOnboardingHeroIconSpec("")
 
-        assertEquals(R.mipmap.ic_launcher_blue_snow_maid_round, spec.iconRes)
+        assertEquals(R.mipmap.ic_launcher_bilipai_pink_round, spec.iconRes)
         assertEquals(1f, spec.imageScale)
     }
 
     @Test
     fun unknownIconFallsBackToDefaultIconSpec() {
-        val defaultSpec = resolveOnboardingHeroIconSpec("icon_blue_snow_maid")
+        val defaultSpec = resolveOnboardingHeroIconSpec("icon_bilipai_pink")
         val unknownSpec = resolveOnboardingHeroIconSpec("missing_icon")
 
         assertEquals(defaultSpec, unknownSpec)

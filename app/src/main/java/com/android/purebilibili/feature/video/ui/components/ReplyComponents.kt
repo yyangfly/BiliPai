@@ -3,6 +3,8 @@ package com.android.purebilibili.feature.video.ui.components
 import com.android.purebilibili.core.plugin.skin.assetPath
 
 import com.android.purebilibili.R
+import com.android.purebilibili.core.coroutines.AppScope
+import com.android.purebilibili.core.store.AgentFilterStore
 import com.android.purebilibili.navigation3.BiliPaiNavKey
 import com.android.purebilibili.navigation3.rememberSystemWindowNavigationControl
 import com.android.purebilibili.core.plugin.feed.BilibiliPreviewLookup
@@ -21,6 +23,7 @@ import coil3.network.httpHeaders
 
 import coil3.request.crossfade
 import coil3.request.transformations
+import com.android.purebilibili.core.filter.observeAgentAvatar
 import com.android.purebilibili.core.ui.components.AppIcon
 import com.android.purebilibili.core.ui.components.AppText
 import com.android.purebilibili.core.ui.components.AppTextButton
@@ -753,6 +756,7 @@ internal enum class ReplyActionSheetAction {
     SHARE,
     REPLY,
     AI_FEEDBACK,
+    AI_ALLOW,
     BLOCK_USER,
     REPORT,
     CHECK_FRAUD,
@@ -769,6 +773,7 @@ internal fun buildReplyActionSheetActions(
     canQueryAuthorHistory: Boolean = false,
     canToggleReplyPreview: Boolean = false,
     canMarkAi: Boolean = false,
+    canAllowAi: Boolean = false,
 ): List<ReplyActionSheetAction> {
     return buildList {
         add(ReplyActionSheetAction.COPY_ALL)
@@ -787,6 +792,7 @@ internal fun buildReplyActionSheetActions(
         }
         add(ReplyActionSheetAction.REPLY)
         if (canMarkAi) add(ReplyActionSheetAction.AI_FEEDBACK)
+        if (canAllowAi) add(ReplyActionSheetAction.AI_ALLOW)
         if (canBlockUser) {
             add(ReplyActionSheetAction.BLOCK_USER)
         }
@@ -807,6 +813,7 @@ private fun resolveReplyActionSheetLabel(
     action: ReplyActionSheetAction,
     topActionLabel: String?,
     aiConfirmed: Boolean,
+    aiAllowed: Boolean,
 ): String {
     return when (action) {
         ReplyActionSheetAction.COPY_ALL -> "复制全部"
@@ -820,6 +827,9 @@ private fun resolveReplyActionSheetLabel(
         ReplyActionSheetAction.REPLY -> "回复"
         ReplyActionSheetAction.AI_FEEDBACK -> stringResource(
             if (aiConfirmed) R.string.ai_reply_feedback_remove else R.string.ai_reply_feedback_mark,
+        )
+        ReplyActionSheetAction.AI_ALLOW -> stringResource(
+            if (aiAllowed) R.string.agent_filter_remove_allow else R.string.ai_reply_filter_allow_user,
         )
         ReplyActionSheetAction.BLOCK_USER -> "屏蔽用户"
         ReplyActionSheetAction.REPORT -> "举报"
@@ -1533,6 +1543,20 @@ fun ReplyItemView(
     enableAiFeedback: Boolean = false,
     onAvatarClick: (String) -> Unit
 ) {
+    if (item.agentHiddenThreadRoot) {
+        if (hideSubPreview) {
+            AppText(
+                text = stringResource(R.string.agent_filter_hidden_root),
+                modifier = modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                color = AppContentColors.secondaryText(),
+            )
+        } else {
+            AppTextButton(onClick = { onSubClick(item, 0L) }, modifier = modifier.padding(horizontal = 12.dp)) {
+                AppText(stringResource(R.string.agent_filter_view_thread))
+            }
+        }
+        return
+    }
     val replyShareContext = com.android.purebilibili.feature.share.LocalReplyShareContext.current
     var showImagePreview by remember(item.oid, item.rpid) { mutableStateOf(false) }
     if (showImagePreview) {
@@ -1549,7 +1573,7 @@ fun ReplyItemView(
     val showResolvedIdentityDecorations = shouldShowReplyIdentityDecorations(showIdentityDecorations)
     // 右上角菜单的全局开关只控制"回复"快捷按钮本身，楼中楼预览不受影响。
     val replyButtonVisible = com.android.purebilibili.core.ui.LocalCommentReplyPreviewVisible.current
-    val hasFilteredBody = item.aiBotFolded || item.repeatedReplyFolded
+    val hasFilteredBody = item.repeatedReplyFolded
     var filteredBodyExpanded by remember(item.rpid, hasFilteredBody) { mutableStateOf(false) }
     val collapseFilteredBody = hasFilteredBody && !filteredBodyExpanded
     val showSubPreview = !collapseFilteredBody && shouldShowReplySubPreview(
@@ -1819,8 +1843,7 @@ fun ReplyItemView(
 
     if (showActionSheet) {
         val accountIdentity by TokenManager.accountIdentity.collectAsStateWithLifecycle()
-        val canMarkAi = enableAiFeedback && replyMemberMid > 0L &&
-            replyMemberMid != upMid && replyMemberMid != accountIdentity.mid
+        val canMarkAi = replyMemberMid > 0L && replyMemberMid != accountIdentity.mid
         ReplyActionSheet(
             source = actionSource,
             carriedPress = actionCarriedPress,
@@ -1857,10 +1880,29 @@ fun ReplyItemView(
                 confirmBlockUser = true
             },
             onAiFeedback = if (canMarkAi) { confirmed ->
-                scope.launch {
-                    ContentFilterRules.setAiReplyAuthorConfirmed(context, replyMemberMid, confirmed)
-                    val message = if (confirmed) R.string.ai_reply_feedback_saved else R.string.ai_reply_feedback_removed
-                    Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+                val app = context.applicationContext
+                AppScope.mainScope.launch {
+                    val uid = setOf(replyMemberMid)
+                    val message = try {
+                        if (confirmed) AgentFilterStore.updateBlacklist(app, added = uid)
+                        else AgentFilterStore.updateBlacklist(app, added = emptySet(), removed = uid)
+                        if (confirmed) R.string.ai_reply_feedback_saved else R.string.ai_reply_feedback_removed
+                    } catch (_: java.io.IOException) {
+                        R.string.agent_filter_write_error
+                    }
+                    Toast.makeText(app, message, Toast.LENGTH_SHORT).show()
+                }
+            } else null,
+            onAiAllow = if (canMarkAi) { allow ->
+                val app = context.applicationContext
+                AppScope.mainScope.launch {
+                    val uid = setOf(replyMemberMid)
+                    try {
+                        if (allow) AgentFilterStore.updateAllowlist(app, added = uid)
+                        else AgentFilterStore.updateAllowlist(app, added = emptySet(), removed = uid)
+                    } catch (_: java.io.IOException) {
+                        Toast.makeText(app, R.string.agent_filter_write_error, Toast.LENGTH_SHORT).show()
+                    }
                 }
             } else null,
             onReport = {
@@ -2106,11 +2148,8 @@ fun ReplyItemView(
                 ) {
                     if (collapseFilteredBody || collapseHatedBody) {
                         AppText(
-                            text = when {
-                                !collapseFilteredBody -> "已点踩的评论 · 点击展开"
-                                item.aiBotFolded -> stringResource(R.string.ai_reply_filter_expand)
-                                else -> stringResource(R.string.repeated_reply_expand)
-                            },
+                            text = if (collapseFilteredBody) stringResource(R.string.repeated_reply_expand)
+                                else "已点踩的评论 · 点击展开",
                             fontSize = VideoCommentTypographyTokens.body,
                             color = appearance.secondaryTextColor,
                             maxLines = 1,
@@ -2192,16 +2231,6 @@ fun ReplyItemView(
                     }
 
                     Spacer(modifier = Modifier.height(2.dp))
-
-                    if (item.aiBotFolded && filteredBodyExpanded && replyMemberMid > 0L) {
-                        AppTextButton(onClick = {
-                            scope.launch {
-                                ContentFilterRules.updateAiReplyAllowlist(context, addedMids = setOf(replyMemberMid))
-                            }
-                        }) {
-                            AppText(stringResource(R.string.ai_reply_filter_allow_user))
-                        }
-                    }
 
                     // Footer Actions；"隐藏回复"开启时收起回复快捷入口（长按菜单仍可回复）。
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -2383,12 +2412,9 @@ fun ReplyItemView(
                                         item.replies.orEmpty().none { it.rpid == subReply.rpid },
                                 ) {
                                     // 间距跟随回复一起展开，避免零高度的动画行先撑开列表。
-                                    if (subReply.aiBotFolded || subReply.repeatedReplyFolded) {
+                                    if (subReply.repeatedReplyFolded) {
                                         AppText(
-                                            text = stringResource(
-                                                if (subReply.aiBotFolded) R.string.ai_reply_filter_open_thread
-                                                else R.string.repeated_reply_open_thread
-                                            ),
+                                            text = stringResource(R.string.repeated_reply_open_thread),
                                             fontSize = VideoCommentTypographyTokens.subReply,
                                             color = appearance.secondaryTextColor,
                                             modifier = Modifier
@@ -3383,6 +3409,7 @@ internal fun ReplyMemberAvatar(
     val faceRequest = remember(context, displayFace) {
         ImageRequest.Builder(context)
             .data(FormatUtils.fixImageUrl(displayFace))
+            .observeAgentAvatar(displayFace)
             //  [防闪烁] crossfade 不能随 lightweightMode 翻转：改请求构造会让
             //  Coil 视为新请求重新执行，切回评论页瞬间全部头像重载闪一下。
             //  内存缓存命中本身不播淡入，恒定开启不损失滚动性能。
@@ -3617,6 +3644,7 @@ internal fun ReplyActionSheet(
     onReply: () -> Unit,
     onBlockUser: () -> Unit = {},
     onAiFeedback: ((Boolean) -> Unit)? = null,
+    onAiAllow: ((Boolean) -> Unit)? = null,
     onReport: () -> Unit,
     onCheckFraud: () -> Unit = {},
     source: com.android.purebilibili.core.ui.components.AppGlassMenuSource? = null,
@@ -3636,13 +3664,17 @@ internal fun ReplyActionSheet(
     val replyPreviewVisible by SettingsManager
         .getCommentReplyPreviewVisible(sheetContext)
         .collectAsStateWithLifecycle(initialValue = true)
-    val aiConfirmed = if (onAiFeedback != null) {
+    val aiRules = if (onAiFeedback != null || onAiAllow != null) {
         val rules by ContentFilterRules.current.collectAsStateWithLifecycle()
-        rules?.let { queryAuthorUid in it.aiReplyConfirmedMids }
+        rules
     } else null
-    val canMarkAi = aiConfirmed != null
+    val aiConfirmed = aiRules?.let { queryAuthorUid in it.aiReplyConfirmedMids || queryAuthorUid in it.aiReplyRememberedMids } == true
+    val aiAllowed = aiRules?.let { queryAuthorUid in it.aiReplyAllowedMids } == true
+    val canMarkAi = aiRules != null && onAiFeedback != null
+    val canAllowAi = aiRules != null && onAiAllow != null
     val actions = remember(
         canMarkAi,
+        canAllowAi,
         canQueryAuthorHistory,
         canCheckFraud,
         canReport,
@@ -3662,6 +3694,7 @@ internal fun ReplyActionSheet(
             canQueryAuthorHistory = canQueryAuthorHistory,
             canToggleReplyPreview = canToggleReplyPreview,
             canMarkAi = canMarkAi,
+            canAllowAi = canAllowAi,
         )
     }
     val actionItems: @Composable () -> Unit = {
@@ -3673,7 +3706,7 @@ internal fun ReplyActionSheet(
                 } else if (action == ReplyActionSheetAction.TOGGLE_REPLY_PREVIEW) {
                     if (replyPreviewVisible) "隐藏回复按钮" else "显示回复按钮"
                 } else {
-                    resolveReplyActionSheetLabel(action, topActionLabel, aiConfirmed == true)
+                    resolveReplyActionSheetLabel(action, topActionLabel, aiConfirmed, aiAllowed)
                 },
                 isDestructive = isReplyActionDestructive(action),
                 onClick = {
@@ -3710,7 +3743,8 @@ internal fun ReplyActionSheet(
                         ReplyActionSheetAction.SAVE -> onSave()
                         ReplyActionSheetAction.SHARE -> onShare()
                         ReplyActionSheetAction.REPLY -> onReply()
-                        ReplyActionSheetAction.AI_FEEDBACK -> onAiFeedback?.invoke(aiConfirmed != true)
+                        ReplyActionSheetAction.AI_FEEDBACK -> onAiFeedback?.invoke(!aiConfirmed)
+                        ReplyActionSheetAction.AI_ALLOW -> onAiAllow?.invoke(!aiAllowed)
                         ReplyActionSheetAction.BLOCK_USER -> onBlockUser()
                         ReplyActionSheetAction.REPORT -> onReport()
                         ReplyActionSheetAction.CHECK_FRAUD -> onCheckFraud()

@@ -6566,6 +6566,7 @@ fun AppNavigation(
                         BiliPaiNavEntryContentRole.PLUGINS_SETTINGS,
                         BiliPaiNavEntryContentRole.PLUGIN_CENTER_DETAIL,
                         BiliPaiNavEntryContentRole.CONTENT_FILTER_HISTORY,
+                        BiliPaiNavEntryContentRole.AGENT_FILTER_SETTINGS,
                         BiliPaiNavEntryContentRole.JS_PLUGIN_CONTENT,
                         BiliPaiNavEntryContentRole.EXTERNAL_MEDIA,
                         BiliPaiNavEntryContentRole.BOTTOM_BAR_SETTINGS,

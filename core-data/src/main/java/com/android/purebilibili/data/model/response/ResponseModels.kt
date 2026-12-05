@@ -75,6 +75,7 @@ data class ReplyData(
     // Resolved server identity, independent of a route's (possibly child) root hint.
     @Transient val resolvedRootId: Long = 0L,
     @Transient val resolvedTargetReplyId: Long = 0L,
+    @Transient val repliesBeforeDisplayFilter: Int? = null,
 ) {
     //  统一获取总评论数
     fun getAllCount(): Int = when {
@@ -248,8 +249,8 @@ data class ReplyItem(
     @SerialName("type")
     val replyType: Int = 1,
 
-    @Transient val aiBotFolded: Boolean = false,
-    @Transient val aiManuallyFolded: Boolean = false,
+    @Transient val agentHiddenThreadRoot: Boolean = false,
+    @Transient val agentHiddenPreviewCount: Int = 0,
     @Transient val repeatedReplyFolded: Boolean = false,
 )
 

@@ -66,6 +66,8 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import coil3.compose.AsyncImage
 import com.android.purebilibili.R
+import com.android.purebilibili.data.repository.CommentAutoPagingGate
+import com.android.purebilibili.data.repository.CommentPageVisibility
 import com.android.purebilibili.core.ui.ImmersiveAppScaffold as AppScaffold
 import com.android.purebilibili.core.ui.AppSurfaceTokens
 import com.android.purebilibili.core.ui.AppTopBar
@@ -634,6 +636,10 @@ private fun ArticleDetailContent(
         isBottomBarVisible = bottomBarVisible,
     )
     val commentState by comments.commentUiState.collectAsStateWithLifecycle()
+    val commentPagingGate = remember(commentState.dynamicId) { CommentAutoPagingGate() }
+    LaunchedEffect(commentState.isRefreshing, commentPagingGate) {
+        if (commentState.isRefreshing) commentPagingGate.reset()
+    }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val splitComments = maxWidth >= 840.dp
         val commentHeaderIndex = bodyHeaderCount + article.blocks.size + if (collectionId != null) 1 else 0
@@ -643,7 +649,7 @@ private fun ArticleDetailContent(
                 else listState.animateScrollToItem(commentHeaderIndex)
             }
         }
-        LaunchedEffect(listState, commentListState, splitComments) {
+        LaunchedEffect(listState, commentListState, splitComments, commentPagingGate) {
             snapshotFlow {
                 val activeList = if (splitComments) commentListState else listState
                 val last = activeList.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
@@ -652,8 +658,8 @@ private fun ArticleDetailContent(
                 if (last >= (if (splitComments) 0 else commentHeaderIndex) && last >= total - 4 &&
                     current.hasMore && !current.isLoading && !current.isRefreshing &&
                     !current.isLoadingMore && current.refreshError == null
-                ) current.nextPage else null
-            }.distinctUntilChanged().filterNotNull().collect { comments.loadMoreComments() }
+                ) CommentPageVisibility(current.nextPage, current.comments) else null
+            }.distinctUntilChanged().filterNotNull().collect { if (commentPagingGate.request(it)) comments.loadMoreComments() }
         }
         Row(Modifier.fillMaxSize()) {
             LazyColumn(

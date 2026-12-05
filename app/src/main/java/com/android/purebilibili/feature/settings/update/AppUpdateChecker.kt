@@ -107,6 +107,9 @@ object AppUpdateChecker {
         includePrerelease: Boolean = false
     ): Result<AppUpdateCheckResult> = withContext(Dispatchers.IO) {
         runCatching {
+            if (usesPersonalAppUpdates()) {
+                return@runCatching checkPersonalRelease(currentVersion, currentVersionCode, includePrerelease)
+            }
             val release = fetchRemoteText(RELEASES_API, required = false)
                 ?.let { selectLatestReleaseCandidate(it, includePrerelease = includePrerelease) }
                 ?: throw IllegalStateException(
@@ -169,6 +172,48 @@ object AppUpdateChecker {
         }
     }
 
+    private fun checkPersonalRelease(
+        currentVersion: String,
+        currentVersionCode: Int,
+        includePrerelease: Boolean,
+    ): AppUpdateCheckResult {
+        val raw = requireNotNull(fetchRemoteText("$PERSONAL_RELEASES_API?per_page=30", required = true))
+        val release = selectLatestPersonalRelease(raw, includePrerelease)
+            ?: return AppUpdateCheckResult(
+                isUpdateAvailable = false,
+                currentVersion = currentVersion,
+                latestVersion = currentVersion,
+                releaseUrl = PERSONAL_RELEASES_URL,
+                releaseNotes = "",
+                publishedAt = null,
+                assets = emptyList(),
+                message = "目前没有已发布的定制更新",
+            )
+        val metadataUrl = personalReleaseAssetUrl(release.tagName, PERSONAL_BUILD_METADATA)
+        require(release.assets.any { it.name == PERSONAL_BUILD_METADATA && it.downloadUrl == metadataUrl }) {
+            "定制更新缺少发布校验信息"
+        }
+        val metadata = requireNotNull(
+            fetchRemoteText(metadataUrl, required = true)?.let(::parseBuildMetadata),
+        ) { "无法读取定制更新的发布信息" }
+        val apk = requireNotNull(validatedPersonalUpdateAsset(release, metadata)) {
+            "定制更新的包名、版本或校验信息不匹配"
+        }
+        val updateAvailable = metadata.versionCode > currentVersionCode
+        return AppUpdateCheckResult(
+            isUpdateAvailable = updateAvailable,
+            currentVersion = currentVersion,
+            latestVersion = metadata.versionName,
+            releaseUrl = "$PERSONAL_RELEASES_URL/tag/${release.tagName}",
+            releaseNotes = release.releaseNotes,
+            publishedAt = release.publishedAt,
+            assets = listOf(apk),
+            message = if (updateAvailable) "发现定制更新 ${metadata.versionName}" else "已是最新定制版",
+            releaseIsImmutable = release.isImmutable,
+            buildMetadata = metadata,
+        )
+    }
+
     private fun fetchRemoteText(
         url: String,
         required: Boolean
@@ -227,14 +272,7 @@ object AppUpdateChecker {
         rawReleaseJson: String,
         includePrerelease: Boolean = false
     ): AppUpdateReleaseCandidate? {
-        val releasesJson = runCatching {
-            releaseJson.parseToJsonElement(rawReleaseJson).jsonArray
-        }.getOrNull() ?: return null
-
-        val candidates = releasesJson
-            .mapNotNull { releaseElement ->
-                parseReleaseCandidateElement(releaseElement)
-            }
+        val candidates = parseReleaseCandidates(rawReleaseJson)
             .filter { (includePrerelease || !it.isPrerelease) && it.assets.any(AppUpdateAsset::isApk) }
 
         return candidates
@@ -247,6 +285,18 @@ object AppUpdateChecker {
             ?.first
             ?: candidates.firstOrNull()
     }
+
+    internal fun selectLatestPersonalRelease(
+        rawReleaseJson: String,
+        includePrerelease: Boolean = false,
+    ): AppUpdateReleaseCandidate? = parseReleaseCandidates(rawReleaseJson)
+        .filter { (includePrerelease || !it.isPrerelease) && personalUpdateVersionCode(it.tagName) != null }
+        .maxByOrNull { personalUpdateVersionCode(it.tagName) ?: 0 }
+
+    private fun parseReleaseCandidates(rawReleaseJson: String): List<AppUpdateReleaseCandidate> =
+        runCatching { releaseJson.parseToJsonElement(rawReleaseJson).jsonArray }.getOrNull()
+            ?.mapNotNull(::parseReleaseCandidateElement)
+            .orEmpty()
 
     private fun parseReleaseCandidateElement(
         releaseElement: JsonElement

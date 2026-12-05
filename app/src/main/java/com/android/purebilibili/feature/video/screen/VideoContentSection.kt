@@ -1,6 +1,10 @@
 // 文件路径: feature/video/screen/VideoContentSection.kt
 package com.android.purebilibili.feature.video.screen
 
+import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.R
+import com.android.purebilibili.data.repository.CommentAutoPagingGate
+import com.android.purebilibili.data.repository.CommentPageVisibility
 import com.android.purebilibili.core.util.animateScrollToTop
 
 import com.android.purebilibili.feature.video.ui.components.commentSectionNotice
@@ -1742,8 +1746,11 @@ internal fun VideoCommentTab(
             )
         }
     }
-    LaunchedEffect(shouldLoadMore, isRepliesRefreshing, repliesError, paginationPage) {
-        if (shouldLoadMore && !isRepliesRefreshing && repliesError == null) {
+    val pagingGate = remember(bvid, sortMode) { CommentAutoPagingGate() }
+    val pageVisibility = CommentPageVisibility(paginationPage, replies)
+    LaunchedEffect(shouldLoadMore, isRepliesRefreshing, pageVisibility) {
+        if (isRepliesRefreshing) pagingGate.reset()
+        if (shouldLoadMore && paginationPage > 1 && pagingGate.request(pageVisibility)) {
             onLoadMoreReplies()
         }
     }
@@ -1781,9 +1788,10 @@ internal fun VideoCommentTab(
                 videoContentAdditionalTopPadding(contentPadding, floatingHeaderContentPadding)
             }
         }
+        val pluginReplies = remember(replies) { replies.filterNot { it.agentHiddenThreadRoot } }
         val bpxCraftResult by com.android.purebilibili.feature.plugin.bpx.rememberBpxCommunityCraftResult(
             bvid = bvid,
-            replies = replies,
+            replies = pluginReplies,
         )
         var bpxShowFoldedReplies by remember(bvid) { mutableStateOf(false) }
         val foldedReplyIds = remember(bpxCraftResult) {
@@ -1817,7 +1825,7 @@ internal fun VideoCommentTab(
                 item(key = "video_comment_refresh_error", contentType = "video_comment_error") {
                     com.android.purebilibili.feature.video.ui.components.VideoCommentLoadError(
                         message = repliesError,
-                        onRetry = { if (replies.isNotEmpty() && !isRepliesEnd) onLoadMoreReplies() else onRefreshReplies() },
+                        onRetry = { if (paginationPage > 1 && !isRepliesEnd) onLoadMoreReplies() else onRefreshReplies() },
                         modifier = Modifier
                             .fillMaxWidth()
                             .then(if (replies.isEmpty() && voteCard == null) Modifier.fillParentMaxHeight(0.7f) else Modifier),
@@ -1847,7 +1855,9 @@ internal fun VideoCommentTab(
                     // 数量种子不能证明加载失败；错误只消费请求链明确返回的 repliesError。
                     Box(modifier = Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) {
                         AppText(
-                            text = emptyMessage ?: "暂无评论",
+                            text = emptyMessage ?: if (replyCount > 0 || !isRepliesEnd) {
+                                stringResource(R.string.agent_filter_no_visible_comments)
+                            } else "暂无评论",
                             color = commentAppearance.secondaryTextColor
                         )
                     }
@@ -1945,20 +1955,21 @@ internal fun VideoCommentTab(
                     }
                 }
 
-                // 加载更多
+            }
+            if (repliesError == null && !isRepliesRefreshing && (replies.isNotEmpty() || (paginationPage > 1 && !isRepliesEnd))) {
                 item(key = "video_comment_footer", contentType = "video_comment_footer") {
                     Box(
                         modifier = Modifier.fillMaxWidth().padding(16.dp),
                         contentAlignment = Alignment.Center
                     ) {
                         when {
-                            isRepliesRefreshing -> Unit
                             isRepliesLoading -> AdaptiveLoadingIndicator()
                             isRepliesEnd -> {
                                 AppText("没有更多了", color = commentAppearance.secondaryTextColor, style = MaterialTheme.typography.bodySmall)
                             }
-                            // 当 shouldLoadMore 为 true 时才显示加载指示器
-                            shouldLoadMore -> AdaptiveLoadingIndicator()
+                            else -> AppTextButton(onClick = onLoadMoreReplies) {
+                                AppText(stringResource(R.string.agent_filter_load_more))
+                            }
                         }
                     }
                 }

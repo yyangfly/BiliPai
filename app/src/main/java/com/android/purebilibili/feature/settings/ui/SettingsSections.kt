@@ -2397,7 +2397,9 @@ fun AboutSection(
             SettingSwitchItem(
                 icon = notificationIcon,
                 title = settingItemTitle("help.auto_check_update_enabled"),
-                subtitle = resolveAutoCheckUpdateSubtitle(autoCheckEnabled = autoCheckUpdateEnabled),
+                subtitle = if (usesPersonalAppUpdates() && autoCheckUpdateEnabled) {
+                    stringResource(R.string.personal_auto_update_description)
+                } else resolveAutoCheckUpdateSubtitle(autoCheckEnabled = autoCheckUpdateEnabled),
                 checked = autoCheckUpdateEnabled,
                 onCheckedChange = onAutoCheckUpdateChange,
                 iconTint = updateSiblingTints[3]

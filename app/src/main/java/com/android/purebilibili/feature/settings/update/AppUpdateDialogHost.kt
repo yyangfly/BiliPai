@@ -15,7 +15,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.android.purebilibili.core.store.SettingsManager
 import com.android.purebilibili.core.theme.AppUiStyle
 import com.android.purebilibili.core.theme.LocalAppUiStyle
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 
 internal const val GITHUB_RELEASE_DOWNLOAD_URL = "https://github.com/jay3-yy/BiliPai/releases/latest"
@@ -30,14 +32,16 @@ internal fun AppUpdateDialogHost(
 ) {
     val context = LocalContext.current
     val uriHandler = LocalUriHandler.current
+    val personal = usesPersonalAppUpdates()
+    val downloadVersion = if (personal) "${update.latestVersion} (${update.buildMetadata?.versionCode})" else update.latestVersion
     val preferredAsset = remember(update.assets) { selectPreferredAppUpdateAsset(update.assets) }
     val expectedSha256 = remember(preferredAsset, update.buildMetadata) {
         preferredAsset?.let { resolveAppUpdateExpectedSha256(it, update.buildMetadata) }
     }
-    val downloadState by remember(context, update.latestVersion, expectedSha256) {
+    val downloadState by remember(context, downloadVersion, expectedSha256) {
         AppUpdateDownloadCoordinator.observeState(
             context = context,
-            releaseVersion = update.latestVersion,
+            releaseVersion = downloadVersion,
             checksumProvided = expectedSha256 != null,
         )
     }.collectAsStateWithLifecycle(initialValue = AppUpdateDownloadState())
@@ -46,13 +50,19 @@ internal fun AppUpdateDialogHost(
     var editCustomMirror by rememberSaveable { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val contentScrollState = rememberScrollState()
+    var handlingPrimaryAction by remember { mutableStateOf(false) }
 
-    fun installIfReady(): Boolean {
+    suspend fun installIfReady(): Boolean {
         val completedFile = downloadState.filePath
             ?.takeIf { downloadState.status == AppUpdateDownloadStatus.COMPLETED }
             ?.let(::File)
             ?.takeIf(File::exists)
             ?: return false
+        if (personal && !isCompatiblePersonalUpdate(context, completedFile, update.buildMetadata?.versionCode ?: 0)) {
+            withContext(Dispatchers.IO) { completedFile.delete() }
+            Toast.makeText(context, "定制更新的包名、版本或签名与现有安装不匹配", Toast.LENGTH_LONG).show()
+            return true
+        }
         val action = installDownloadedAppUpdate(context, completedFile)
         if (action == AppUpdateInstallAction.OPEN_UNKNOWN_SOURCES_SETTINGS) {
             Toast.makeText(context, "请先允许安装未知来源应用", Toast.LENGTH_SHORT).show()
@@ -70,7 +80,7 @@ internal fun AppUpdateDialogHost(
         AppUpdateDownloadCoordinator.enqueue(
             context = context,
             asset = asset,
-            releaseVersion = update.latestVersion,
+            releaseVersion = downloadVersion,
             expectedSha256 = expectedSha256,
             mirrorUrl = mirrorUrl,
         )
@@ -78,24 +88,32 @@ internal fun AppUpdateDialogHost(
     }
 
     val onPrimaryAction: () -> Unit = {
-        if (!installIfReady()) {
-            if (preferredAsset != null) {
-                val primaryMirrorUrl = resolvePrimaryAppUpdateMirrorUrl(
-                    mirrorEnabled = mirrorPreference.enabled,
-                    source = mirrorSource,
-                    customPrefix = mirrorPreference.customPrefix,
-                    assetUrl = preferredAsset.downloadUrl,
-                    expectedSha256 = expectedSha256,
-                )
-                AppUpdateDownloadCoordinator.enqueue(
-                    context = context,
-                    asset = preferredAsset,
-                    releaseVersion = update.latestVersion,
-                    expectedSha256 = expectedSha256,
-                    mirrorUrl = primaryMirrorUrl,
-                )
-            } else {
-                uriHandler.openUri(update.releaseUrl)
+        if (!handlingPrimaryAction) {
+            handlingPrimaryAction = true
+            scope.launch {
+                try {
+                    if (installIfReady()) return@launch
+                    if (preferredAsset == null) {
+                        uriHandler.openUri(update.releaseUrl)
+                        return@launch
+                    }
+                    val primaryMirrorUrl = resolvePrimaryAppUpdateMirrorUrl(
+                        mirrorEnabled = mirrorPreference.enabled,
+                        source = mirrorSource,
+                        customPrefix = mirrorPreference.customPrefix,
+                        assetUrl = preferredAsset.downloadUrl,
+                        expectedSha256 = expectedSha256,
+                    )
+                    AppUpdateDownloadCoordinator.enqueue(
+                        context = context,
+                        asset = preferredAsset,
+                        releaseVersion = downloadVersion,
+                        expectedSha256 = expectedSha256,
+                        mirrorUrl = primaryMirrorUrl,
+                    )
+                } finally {
+                    handlingPrimaryAction = false
+                }
             }
         }
     }
@@ -111,8 +129,8 @@ internal fun AppUpdateDialogHost(
     val actions = AppUpdateDialogActions(
         onPrimaryAction = onPrimaryAction,
         onCancelDownload = { AppUpdateDownloadCoordinator.cancel(context) },
-        onOpenRelease = { uriHandler.openUri(GITHUB_RELEASE_DOWNLOAD_URL) },
-        onOpenTestRelease = { uriHandler.openUri(GITHUB_TEST_DOWNLOAD_URL) },
+        onOpenRelease = { uriHandler.openUri(if (personal) update.releaseUrl else GITHUB_RELEASE_DOWNLOAD_URL) },
+        onOpenTestRelease = { uriHandler.openUri(if (personal) PERSONAL_RELEASES_URL else GITHUB_TEST_DOWNLOAD_URL) },
         onMirrorSelect = { mirrorSource = it },
         onMirrorAction = {
             if (mirrorSource == AppUpdateMirror.CUSTOM && mirrorPreference.customPrefix.isEmpty()) {

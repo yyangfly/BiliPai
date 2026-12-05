@@ -25,6 +25,15 @@ internal fun <S> StateFlow<S>.contentFiltered(
     }
 }.stateIn(scope, SharingStarted.Eagerly, value)
 
+internal fun <S> StateFlow<S>.commentContentFiltered(
+    scope: CoroutineScope,
+    project: suspend (S, ContentFilterSnapshot) -> S,
+): StateFlow<S> = contentFiltered(
+    scope,
+    rules = combine(ContentFilterRules.current.filterNotNull(), AgentAvatarScreening.matchRevision) { rules, _ -> rules },
+    project = project,
+)
+
 /** 每个当前列表只保留一次投影；点赞、加载标志等更新不重新扫描同一份列表。 */
 internal class ContentListProjection<T : Any> {
     private var source: List<T>? = null

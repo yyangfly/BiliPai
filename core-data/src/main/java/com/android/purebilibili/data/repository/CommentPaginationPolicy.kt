@@ -21,6 +21,26 @@ data class CommentPageResolution(
     val isEnd: Boolean
 )
 
+data class CommentPageVisibility(val page: Int, val count: Int, val lastReplyId: Long?) {
+    constructor(page: Int, replies: List<ReplyItem>) : this(page, replies.size, replies.lastOrNull()?.rpid)
+}
+
+/** An append with no visible progress leaves the server cursor usable via the manual footer. */
+class CommentAutoPagingGate {
+    private var lastRequest: CommentPageVisibility? = null
+
+    fun reset() { lastRequest = null }
+
+    fun request(visibility: CommentPageVisibility): Boolean {
+        val last = lastRequest
+        if (last != null && visibility.page >= last.page &&
+            (visibility.page == last.page || (visibility.count <= last.count && visibility.lastReplyId == last.lastReplyId))
+        ) return false
+        lastRequest = visibility
+        return true
+    }
+}
+
 fun resolveCommentPageResolution(
     data: ReplyData,
     pageToLoad: Int,
@@ -37,10 +57,14 @@ fun resolveCommentPageResolution(
     val uniqueGrowth = (combinedRepliesSize - previousRepliesSize).coerceAtLeast(0)
     val hasCursorPaginationSignal =
         data.cursor.allCount > 0 || data.cursor.next > 0 || data.cursor.isEnd
-    val isEnd = if (hasCursorPaginationSignal) {
-        data.cursor.isEnd || (pageToLoad > 1 && uniqueGrowth == 0)
-    } else {
-        data.getIsEnd(pageToLoad, combinedRepliesSize) ||
+    val originalCount = data.repliesBeforeDisplayFilter
+    val lostToFilter = originalCount != null && originalCount > newRepliesSize
+    val isEnd = when {
+        hasCursorPaginationSignal -> data.cursor.isEnd || (pageToLoad > 1 && uniqueGrowth == 0 && !lostToFilter)
+        lostToFilter && data.page.count > 0 && data.page.size > 0 ->
+            pageToLoad.toLong() * data.page.size >= data.page.count
+        lostToFilter -> false
+        else -> data.getIsEnd(pageToLoad, combinedRepliesSize) ||
             (newRepliesSize == 0 && combinedRepliesSize == 0) ||
             (pageToLoad > 1 && uniqueGrowth == 0)
     }

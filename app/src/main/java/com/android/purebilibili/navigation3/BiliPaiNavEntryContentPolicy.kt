@@ -27,6 +27,7 @@ internal enum class BiliPaiNavEntryContentRole {
     PLUGINS_SETTINGS,
     PLUGIN_CENTER_DETAIL,
     CONTENT_FILTER_HISTORY,
+    AGENT_FILTER_SETTINGS,
     JS_PLUGIN_CONTENT,
     EXTERNAL_MEDIA,
     BOTTOM_BAR_SETTINGS,
@@ -119,6 +120,7 @@ internal fun resolveBiliPaiNavEntryContentRole(key: BiliPaiNavKey): BiliPaiNavEn
         is BiliPaiNavKey.JsonPluginEditor,
         BiliPaiNavKey.PluginSkinCatalog -> BiliPaiNavEntryContentRole.PLUGIN_CENTER_DETAIL
         BiliPaiNavKey.ContentFilterHistory -> BiliPaiNavEntryContentRole.CONTENT_FILTER_HISTORY
+        BiliPaiNavKey.AgentFilterSettings -> BiliPaiNavEntryContentRole.AGENT_FILTER_SETTINGS
         is BiliPaiNavKey.JsPluginContent -> BiliPaiNavEntryContentRole.JS_PLUGIN_CONTENT
         is BiliPaiNavKey.ExternalMedia -> BiliPaiNavEntryContentRole.EXTERNAL_MEDIA
         BiliPaiNavKey.BottomBarSettings -> BiliPaiNavEntryContentRole.BOTTOM_BAR_SETTINGS

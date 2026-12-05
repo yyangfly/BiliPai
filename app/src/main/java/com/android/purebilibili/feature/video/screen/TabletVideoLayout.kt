@@ -48,6 +48,8 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import coil3.request.ImageRequest
+import com.android.purebilibili.core.filter.observeAgentAvatar
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.ui.unit.dp // Add this back
@@ -2547,6 +2549,7 @@ private fun TabletIntroHotCommentsPreview(
     fallbackCommentCount: Int,
     onOpenCommentsTab: (() -> Unit)?,
 ) {
+    val context = LocalContext.current
     val commentState by commentStateHandle
     val previewComments = remember(commentState.replies) {
         commentState.replies.filter { it.content.message.isNotBlank() }.take(3)
@@ -2603,8 +2606,15 @@ private fun TabletIntroHotCommentsPreview(
                                 modifier = Modifier.fillMaxWidth(),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
+                                val avatar = reply.member.avatar
+                                val avatarRequest = remember(context, avatar) {
+                                    ImageRequest.Builder(context)
+                                        .data(com.android.purebilibili.core.util.FormatUtils.fixImageUrl(avatar))
+                                        .observeAgentAvatar(avatar)
+                                        .build()
+                                }
                                 coil3.compose.AsyncImage(
-                                    model = com.android.purebilibili.core.util.FormatUtils.fixImageUrl(reply.member.avatar),
+                                    model = avatarRequest,
                                     contentDescription = reply.member.uname,
                                     contentScale = ContentScale.Crop,
                                     modifier = Modifier

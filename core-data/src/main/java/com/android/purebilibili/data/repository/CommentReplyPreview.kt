@@ -30,7 +30,9 @@ suspend fun loadCommentReplyPreview(
     val existing = loadedReplies.distinctBy { it.rpid }
     val total = maxOf(item.count, item.rcount, existing.size)
     val target = minOf(collapsedLimit.coerceIn(1, 10), total)
-    if (existing.size >= target || item.oid <= 0L || item.rpid <= 0L || item.replyType <= 0) {
+    if (existing.size + item.agentHiddenPreviewCount >= target ||
+        item.oid <= 0L || item.rpid <= 0L || item.replyType <= 0
+    ) {
         return existing
     }
     val result = loadPage(target)

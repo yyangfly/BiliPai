@@ -8126,7 +8126,6 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     // ==========  用户行为分析 (Analytics) ==========
     
     private val KEY_ANALYTICS_ENABLED = booleanPreferencesKey("analytics_enabled")
-    private val KEY_AUTO_CHECK_APP_UPDATE = booleanPreferencesKey("auto_check_app_update")
     
     // --- Analytics 开关 (与崩溃追踪共享设置) ---
     fun getAnalyticsEnabled(context: Context): Flow<Boolean> = context.settingsDataStore.data
@@ -8140,6 +8139,9 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     }
 
     // ==========  应用更新 ==========
+    // 定制版用独立偏好保存用户选择，首次安装和覆盖旧包时默认关闭。
+    private val KEY_AUTO_CHECK_APP_UPDATE = booleanPreferencesKey("personal_auto_check_app_update")
+    internal const val DEFAULT_AUTO_CHECK_APP_UPDATE = false
     private val KEY_APP_UPDATE_CHANNEL = intPreferencesKey("app_update_channel")
     private val KEY_APP_UPDATE_MIRROR_ENABLED = booleanPreferencesKey("app_update_mirror_enabled")
     private val KEY_APP_UPDATE_MIRROR = stringPreferencesKey("app_update_mirror")
@@ -8160,7 +8162,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     }
 
     fun getAutoCheckAppUpdate(context: Context): Flow<Boolean> = context.settingsDataStore.data
-        .map { preferences -> preferences[KEY_AUTO_CHECK_APP_UPDATE] ?: true } // 默认开启
+        .map { preferences -> preferences[KEY_AUTO_CHECK_APP_UPDATE] ?: DEFAULT_AUTO_CHECK_APP_UPDATE }
 
     suspend fun setAutoCheckAppUpdate(context: Context, value: Boolean) {
         context.settingsDataStore.edit { preferences -> preferences[KEY_AUTO_CHECK_APP_UPDATE] = value }

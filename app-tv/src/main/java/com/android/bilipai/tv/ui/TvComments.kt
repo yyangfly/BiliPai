@@ -69,6 +69,8 @@ import com.android.purebilibili.data.model.response.ReplyPicture
 import com.android.purebilibili.data.repository.COMMENT_EMOTE_INLINE_EM
 import com.android.purebilibili.data.repository.COMMENT_PICTURE_MAX_COUNT
 import com.android.purebilibili.data.repository.CommentEmoteSegment
+import com.android.purebilibili.data.repository.CommentAutoPagingGate
+import com.android.purebilibili.data.repository.CommentPageVisibility
 import com.android.purebilibili.data.repository.CommentGrpcRepository
 import com.android.purebilibili.data.repository.resolveCommentEmoteSegments
 import com.android.purebilibili.data.repository.resolveCommentPictureGridColumns
@@ -118,6 +120,9 @@ internal fun TvCommentsContent(
             comments.items.isEmpty() && comments.error != null -> TvStateFeedback(
                 comments.error,
                 "重试", model::refreshComments, requester, Modifier.weight(1f))
+            comments.items.isEmpty() && comments.hasMore -> TvStateFeedback(
+                "暂无可显示的评论",
+                "加载更多评论", model::loadMoreComments, requester, Modifier.weight(1f))
             comments.items.isEmpty() && !comments.loading -> TvStateFeedback(
                 "评论区已关闭或暂无评论",
                 "刷新", model::refreshComments, requester, Modifier.weight(1f))
@@ -150,6 +155,7 @@ private fun TvCommentList(comments: TvCommentsState, model: TvAppViewModel, subC
     val interactive = LocalTvInteractive.current
     val listState = rememberLazyListState()
     val latestLoadMore by rememberUpdatedState(model::loadMoreComments)
+    val pagingGate = remember(comments.sortMode) { CommentAutoPagingGate() }
     val restoreIndex = resolveTvFocusIndex(
         comments.items.map { "comment:${it.rpid}" },
         comments.focusedRpid?.let { "comment:$it" },
@@ -189,7 +195,8 @@ private fun TvCommentList(comments: TvCommentsState, model: TvAppViewModel, subC
         } else if (comments.hasMore) {
             item {
                 Box(Modifier.fillMaxWidth().padding(vertical = AppSpacingTokens.Medium), contentAlignment = Alignment.Center) {
-                    Text("上滑加载更多", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (comments.loading) Text("正在加载…")
+                    else TvAppButton(onClick = model::loadMoreComments) { Text("加载更多评论") }
                 }
             }
         } else {
@@ -200,11 +207,12 @@ private fun TvCommentList(comments: TvCommentsState, model: TvAppViewModel, subC
             }
         }
     }
-    // 接近末行自动分页：不设按钮、不抢焦点；失败后由错误行的「重试」恢复。
-    LaunchedEffect(listState, comments.hasMore, comments.loading) {
+    val visibility = CommentPageVisibility(comments.page, comments.items)
+    LaunchedEffect(listState, comments.hasMore, comments.loading, comments.error, interactive, visibility) {
+        if (!interactive || !comments.hasMore || comments.loading || comments.error != null) return@LaunchedEffect
         snapshotFlow { listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index to listState.layoutInfo.totalItemsCount }
             .first { (last, total) -> total > 0 && (last ?: -1) >= total - 3 }
-        if (interactive) latestLoadMore()
+        if (pagingGate.request(visibility)) latestLoadMore()
     }
 }
 
@@ -232,7 +240,7 @@ private fun TvCommentRow(
         // 带图评论展开后确认键转为打开图片查看器，收起能力让位（面板内可完整阅读）。
         onClick = {
             when {
-                replyCount > 0 -> onOpenSubReplies()
+                reply.agentHiddenThreadRoot || replyCount > 0 -> onOpenSubReplies()
                 !expanded && textOverflowed -> expanded = true
                 pictures.isNotEmpty() -> onOpenPictures(pictures)
                 else -> expanded = !expanded
@@ -245,6 +253,10 @@ private fun TvCommentRow(
     ) {
         Column(Modifier.fillMaxWidth().padding(TvUiTokens.cardPadding),
             verticalArrangement = Arrangement.spacedBy(AppSpacingTokens.Small)) {
+            if (reply.agentHiddenThreadRoot) {
+                Text("楼主已屏蔽 · 查看回复")
+                return@Column
+            }
             TvCommentBody(reply, expanded = expanded, onOverflowChanged = { textOverflowed = it })
             Row(horizontalArrangement = Arrangement.spacedBy(AppSpacingTokens.Large),
                 verticalAlignment = Alignment.CenterVertically) {
@@ -287,6 +299,10 @@ private fun TvCommentBody(
     expanded: Boolean = true,
     onOverflowChanged: (Boolean) -> Unit = {},
 ) {
+    if (reply.agentHiddenThreadRoot) {
+        Text("楼主评论已屏蔽")
+        return
+    }
     Row(horizontalArrangement = Arrangement.spacedBy(AppSpacingTokens.Medium)) {
         AsyncImage(
             model = FormatUtils.normalizeImageUrl(reply.member.avatar),
@@ -412,7 +428,8 @@ private fun TvSubRepliesDialog(
 ) {
     val listState = rememberLazyListState()
     val latestLoadMore by rememberUpdatedState(onLoadMore)
-    val rootPictures = sub.root.content.pictures.orEmpty()
+    val rootPictures = if (sub.root.agentHiddenThreadRoot) emptyList() else sub.root.content.pictures.orEmpty()
+    val pagingGate = remember(sub.root.rpid) { CommentAutoPagingGate() }
     TvDialogFrame(onDismiss) { dismiss ->
         Column(Modifier.widthIn(max = 720.dp).fillMaxWidth().heightIn(max = 560.dp)
             .tvGlass(TvUiTokens.shape(ContainerLevel.Dialog), DarkSurfaceElevated, sampleBackdrop = false)
@@ -444,16 +461,18 @@ private fun TvSubRepliesDialog(
                         } else if (!sub.isEnd) {
                             item {
                                 Box(Modifier.fillMaxWidth().padding(vertical = AppSpacingTokens.Small), contentAlignment = Alignment.Center) {
-                                    Text(if (sub.loading) "正在加载…" else "上滑加载更多",
-                                        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    if (sub.loading) Text("正在加载…")
+                                    else TvAppButton(onClick = onLoadMore) { Text("加载更多回复") }
                                 }
                             }
                         }
                     }
-                    LaunchedEffect(listState, sub.isEnd, sub.loading) {
+                    val visibility = CommentPageVisibility(sub.page, sub.items)
+                    LaunchedEffect(listState, sub.isEnd, sub.loading, sub.error, visibility) {
+                        if (sub.isEnd || sub.loading || sub.error != null) return@LaunchedEffect
                         snapshotFlow { listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index to listState.layoutInfo.totalItemsCount }
                             .first { (last, total) -> total > 0 && (last ?: -1) >= total - 3 }
-                        latestLoadMore()
+                        if (pagingGate.request(visibility)) latestLoadMore()
                     }
                 }
             }

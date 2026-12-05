@@ -158,6 +158,11 @@ internal sealed interface BiliPaiNavKey : NavKey {
     }
 
     @Serializable
+    data object AgentFilterSettings : BiliPaiNavKey {
+        override val routeBase: String = "agent_filter_settings"
+    }
+
+    @Serializable
     data class JsPluginContent(
         val pluginId: String
     ) : BiliPaiNavKey {

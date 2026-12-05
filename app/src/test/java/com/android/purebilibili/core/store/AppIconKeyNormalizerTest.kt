@@ -18,27 +18,19 @@ class AppIconKeyNormalizerTest {
 
     @Test
     fun normalizeAppIconKey_fallsBackToDefaultForUnknownOrBlankValues() {
-        assertEquals("icon_blue_snow_maid", normalizeAppIconKey(""))
-        assertEquals("icon_blue_snow_maid", normalizeAppIconKey("   "))
-        assertEquals("icon_blue_snow_maid", normalizeAppIconKey("non-existent"))
-        assertEquals("icon_blue_snow_maid", normalizeAppIconKey("icon_retro"))
-        assertEquals("icon_blue_snow_maid", normalizeAppIconKey("Flat Material"))
-        assertEquals("icon_blue_snow_maid", normalizeAppIconKey("Blue"))
-        assertEquals("icon_blue_snow_maid", normalizeAppIconKey("Neon"))
-        assertEquals("icon_blue_snow_maid", normalizeAppIconKey("Pink"))
-        assertEquals("icon_blue_snow_maid", normalizeAppIconKey("Telegram Purple"))
-        assertEquals("icon_blue_snow_maid", normalizeAppIconKey("Green"))
-        assertEquals("icon_blue_snow_maid", normalizeAppIconKey("Telegram Blue Coin"))
-        assertEquals("icon_blue_snow_maid", normalizeAppIconKey("Yuki"))
-        assertEquals("icon_blue_snow_maid", normalizeAppIconKey("Anime"))
-        assertEquals("icon_blue_snow_maid", normalizeAppIconKey("Headphone"))
-        assertEquals("icon_blue_snow_maid", normalizeAppIconKey("Flat"))
-        assertEquals("icon_blue_snow_maid", normalizeAppIconKey("Telegram Blue"))
-        assertEquals("icon_blue_snow_maid", normalizeAppIconKey("Telegram Dark"))
+        val fallbackKeys = listOf(
+            null, "", "   ", "default", "non-existent", "icon_retro", "Flat Material", "Blue", "Neon", "Pink",
+            "Telegram Purple", "Green", "Telegram Blue Coin", "Yuki", "Anime", "Headphone", "Flat", "Telegram Blue",
+            "Telegram Dark",
+        )
+        for (key in fallbackKeys) {
+            assertEquals("icon_bilipai_pink", normalizeAppIconKey(key), "Launcher icon for key: $key")
+        }
     }
 
     @Test
     fun normalizeAppIconKey_preservesExistingCanonicalChoices() {
+        assertEquals("icon_blue_snow_maid", normalizeAppIconKey("icon_blue_snow_maid"))
         assertEquals("icon_blue_snow_maid_front", normalizeAppIconKey("icon_blue_snow_maid_front"))
         assertEquals("icon_blue_snow_maid_announcement", normalizeAppIconKey("icon_blue_snow_maid_announcement"))
         assertEquals("icon_3d", normalizeAppIconKey("icon_3d"))

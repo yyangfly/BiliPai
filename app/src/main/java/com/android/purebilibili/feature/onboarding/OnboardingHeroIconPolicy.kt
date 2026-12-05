@@ -19,7 +19,7 @@ internal fun resolveOnboardingHeroIconSpec(
     val normalizedKey = appIconKey.ifBlank { DEFAULT_APP_ICON_KEY }
     return when (normalizedKey) {
         DEFAULT_APP_ICON_KEY -> OnboardingHeroIconSpec(
-            iconRes = R.mipmap.ic_launcher_blue_snow_maid_round,
+            iconRes = R.mipmap.ic_launcher_bilipai_pink_round,
             imageScale = DEFAULT_ICON_IMAGE_SCALE
         )
 

@@ -74,9 +74,9 @@
         android:allowBackup="true"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:fullBackupContent="@xml/backup_rules"
-        android:icon="@mipmap/ic_launcher_blue_snow_maid"
+        android:icon="@mipmap/ic_launcher_bilipai_pink"
         android:label="@string/app_name"
-        android:roundIcon="@mipmap/ic_launcher_blue_snow_maid_round"
+        android:roundIcon="@mipmap/ic_launcher_bilipai_pink_round"
         android:supportsRtl="true"
         android:theme="@style/Theme.PureBiliBili"
         android:usesCleartextTraffic="true"
@@ -515,10 +515,10 @@
             </intent-filter>
         </activity-alias>
 
-        <!-- 蓝雪女仆 Launcher（默认图标入口） -->
+        <!-- 蓝雪女仆 Launcher -->
         <activity-alias
             android:name=".MainActivityAliasBlueSnowMaid"
-            android:enabled="true"
+            android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_launcher_blue_snow_maid"
             android:roundIcon="@mipmap/ic_launcher_blue_snow_maid_round"
@@ -746,9 +746,10 @@
             </intent-filter>
         </activity-alias>
 
+        <!-- BiliPai 粉色 Launcher（默认图标入口） -->
         <activity-alias
             android:name=".MainActivityAliasBiliPaiPink"
-            android:enabled="false"
+            android:enabled="true"
             android:exported="true"
             android:icon="@mipmap/ic_launcher_bilipai_pink"
             android:roundIcon="@mipmap/ic_launcher_bilipai_pink_round"
@@ -758,6 +759,9 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
         </activity-alias>
 
         <activity-alias

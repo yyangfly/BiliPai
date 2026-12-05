@@ -1,5 +1,9 @@
 package com.android.purebilibili.feature.video.ui.components
 
+import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.R
+import com.android.purebilibili.data.repository.CommentAutoPagingGate
+import com.android.purebilibili.data.repository.CommentPageVisibility
 import com.android.purebilibili.core.util.animateScrollToTop
 
 import com.android.purebilibili.core.ui.AppContentColors
@@ -1062,6 +1066,8 @@ internal fun VideoCommentMainList(
 ) {
     val avatarPushEnabled = rememberCommentAvatarPushEnabled()
     val state by viewModel.commentState.collectAsStateWithLifecycle()
+    val pagingGate = remember(viewModel, state.replyCountSubject, state.sortMode) { CommentAutoPagingGate() }
+    LaunchedEffect(state.isRepliesRefreshing) { if (state.isRepliesRefreshing) pagingGate.reset() }
     val fullSearchState by viewModel.fullSearchState.collectAsStateWithLifecycle()
     val fullSearchReplies by viewModel.fullSearchReplies.collectAsStateWithLifecycle()
     val repliesError = state.repliesError
@@ -1178,7 +1184,7 @@ internal fun VideoCommentMainList(
                         item(key = "comment_refresh_error") {
                             com.android.purebilibili.feature.video.ui.components.VideoCommentLoadError(
                                 message = repliesError,
-                                onRetry = { if (state.replies.isNotEmpty() && !state.isRepliesEnd) viewModel.loadComments() else onRefresh() },
+                                onRetry = { if (state.nextPage > 1 && !state.isRepliesEnd) viewModel.loadComments() else onRefresh() },
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .then(if (state.replies.isEmpty() && state.voteCard == null) Modifier.fillParentMaxHeight(0.7f) else Modifier),
@@ -1247,32 +1253,19 @@ internal fun VideoCommentMainList(
                         )
                     }
 
-                    item {
-                        when {
-                            state.isRepliesRefreshing || repliesError != null -> Unit
-                            state.isRepliesEnd -> NoMoreFooter()
-                            else -> {
-                                if (!state.isRepliesLoading) {
-                                    LaunchedEffect(
-                                        state.replies.size,
-                                        state.nextPage,
-                                        state.isRepliesLoading,
-                                        state.isRepliesRefreshing,
-                                        repliesError,
-                                        state.isRepliesEnd,
-                                    ) {
-                                        if (
-                                            !state.isRepliesLoading &&
-                                            !state.isRepliesRefreshing &&
-                                            repliesError == null &&
-                                            !state.isRepliesEnd
-                                        ) {
-                                            viewModel.loadComments()
-                                        }
+                    if (!state.isRepliesRefreshing && repliesError == null) {
+                        item(key = "video_comment_more") {
+                            when {
+                                state.isRepliesEnd -> NoMoreFooter()
+                                state.isRepliesLoading && state.replies.isNotEmpty() -> LoadingFooter()
+                                !state.isRepliesLoading && state.nextPage > 1 -> {
+                                    val visibility = CommentPageVisibility(state.nextPage, state.replies)
+                                    LaunchedEffect(visibility) {
+                                        if (pagingGate.request(visibility)) viewModel.loadComments()
                                     }
-                                }
-                                if (!(state.isRepliesLoading && state.replies.isEmpty())) {
-                                    LoadingFooter()
+                                    AppTextButton(onClick = { viewModel.loadComments() }, modifier = Modifier.fillMaxWidth()) {
+                                        AppText(stringResource(R.string.agent_filter_load_more))
+                                    }
                                 }
                             }
                         }

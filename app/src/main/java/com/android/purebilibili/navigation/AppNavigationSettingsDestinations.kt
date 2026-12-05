@@ -236,6 +236,7 @@ internal fun RenderAppSettingsNavigationDestination(
                 PlaybackSettingsScreen(
                     viewModel = settingsViewModelProvider(),
                     onBack = onSystemBack,
+                    onOpenAgentFilter = { onPushKey(BiliPaiNavKey.AgentFilterSettings) },
                 )
             }
         }
@@ -333,6 +334,15 @@ internal fun RenderAppSettingsNavigationDestination(
                     onVideoClick = { bvid -> onNavigateToVideo(bvid, 0L, "") },
                     onDynamicClick = { dynamicId -> onPushKey(BiliPaiNavKey.DynamicDetail(dynamicId)) },
                 )
+            }
+        }
+        BiliPaiNavEntryContentRole.AGENT_FILTER_SETTINGS -> {
+            SettingsTabletNavEntryShell(
+                key = key,
+                onSystemBack = onSystemBack,
+                onPushKey = onPushKey,
+            ) {
+                com.android.purebilibili.feature.settings.screen.AgentFilterSettingsScreen(onBack = onSystemBack)
             }
         }
         BiliPaiNavEntryContentRole.JS_PLUGIN_CONTENT -> {

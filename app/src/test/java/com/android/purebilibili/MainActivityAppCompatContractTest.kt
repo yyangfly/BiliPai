@@ -133,8 +133,6 @@ class MainActivityAppCompatContractTest {
         listOf(
             "ic_launcher_bilipai",
             "ic_launcher_bilipai_round",
-            "ic_launcher_bilipai_pink",
-            "ic_launcher_bilipai_pink_round",
             "ic_launcher_bilipai_white",
             "ic_launcher_bilipai_white_round"
         ).forEach { iconName ->
@@ -757,24 +755,36 @@ class MainActivityAppCompatContractTest {
     }
 
     @Test
-    fun blueSnowMaid_shouldBeManifestDefaultAndPlayStoreAssetShouldBeValid() {
+    fun bilipaiPink_shouldUseFlatMarkAsManifestDefault() {
         val manifest = loadResourceText("../AndroidManifest.xml")
-        val defaultAliasBlock = Regex(
-            """<activity-alias\b(?=[^>]*android:name="\.MainActivityAliasBlueSnowMaid")[\s\S]*?</activity-alias>"""
+        val application = Regex("""<application\b[^>]*>""").find(manifest)?.value.orEmpty()
+        fun aliasBlock(alias: String) = Regex(
+            """<activity-alias\b(?=[^>]*android:name="\.$alias")[\s\S]*?</activity-alias>"""
         ).find(manifest)?.value.orEmpty()
-        val legacyDefaultAliasBlock = Regex(
-            """<activity-alias\b(?=[^>]*android:name="\.MainActivityAlias3DLauncher")[\s\S]*?</activity-alias>"""
-        ).find(manifest)?.value.orEmpty()
+
+        assertTrue(application.contains("""android:icon="@mipmap/ic_launcher_bilipai_pink"""))
+        assertTrue(application.contains("""android:roundIcon="@mipmap/ic_launcher_bilipai_pink_round"""))
+        assertTrue(aliasBlock("MainActivityAliasBiliPaiPink").contains("""android:enabled="true"""))
+        assertTrue(aliasBlock("MainActivityAliasBlueSnowMaid").contains("""android:enabled="false"""))
+        assertTrue(aliasBlock("MainActivityAlias3DLauncher").contains("""android:enabled="false"""))
+        for (iconName in listOf("ic_launcher_bilipai_pink", "ic_launcher_bilipai_pink_round")) {
+            val adaptiveIcon = loadResourceText("mipmap-anydpi-v26/$iconName.xml")
+            assertTrue(adaptiveIcon.contains("""<background android:drawable="@color/bili_pink" />"""))
+            assertTrue(adaptiveIcon.contains("""<foreground android:drawable="@drawable/ic_launcher_bilipai_pink_mark" />"""))
+            assertTrue(adaptiveIcon.contains("""<monochrome android:drawable="@drawable/ic_launcher_bilipai_pink_mark" />"""))
+        }
+        val mark = loadResourceText("drawable/ic_launcher_bilipai_pink_mark.xml")
+        assertTrue(mark.contains("""android:drawable="@drawable/ic_bilipai_mark_monochrome""""))
+    }
+
+    @Test
+    fun playStoreIcon_shouldMeetAssetRequirements() {
         val playStoreIcon = listOf(
             File("app/src/main/ic_launcher-playstore.png"),
             File("src/main/ic_launcher-playstore.png")
         ).firstOrNull { it.exists() } ?: error("Cannot locate ic_launcher-playstore.png")
         val playStoreHeader = readPngHeader(playStoreIcon)
 
-        assertTrue(manifest.contains("""android:icon="@mipmap/ic_launcher_blue_snow_maid"""))
-        assertTrue(manifest.contains("""android:roundIcon="@mipmap/ic_launcher_blue_snow_maid_round"""))
-        assertTrue(defaultAliasBlock.contains("""android:enabled="true"""))
-        assertTrue(legacyDefaultAliasBlock.contains("""android:enabled="false"""))
         assertTrue(playStoreHeader.width == 512 && playStoreHeader.height == 512)
         assertTrue(playStoreHeader.colorType == 6, "Play Store icon should be an RGBA PNG")
         assertTrue(playStoreIcon.length() <= 1_024L * 1_024L, "Play Store icon should stay within 1 MB")

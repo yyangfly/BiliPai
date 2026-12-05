@@ -26,6 +26,7 @@ internal val SETTINGS_SUBTREE_ROUTE_BASES: Set<String> = setOf(
     "json_plugin_editor",
     "plugin_skin_catalog",
     "content_filter_history",
+    "agent_filter_settings",
     "js_plugin",
     "external_media",
     "bottom_bar_settings",
@@ -65,6 +66,7 @@ private val SETTINGS_DEPTH3_ROUTE_BASES: Set<String> = setOf(
     "json_plugin_editor",
     "plugin_skin_catalog",
     "content_filter_history",
+    "agent_filter_settings",
     "js_plugin",
 )
 
@@ -111,6 +113,7 @@ private val ROUTE_TO_CATEGORY: Map<String, SettingsRootCategory> = mapOf(
     "icon_settings" to SettingsRootCategory.APPEARANCE_THEME,
     "bottom_bar_settings" to SettingsRootCategory.NAVIGATION_INTERACTION,
     "playback_settings" to SettingsRootCategory.PLAYBACK_QUALITY,
+    "agent_filter_settings" to SettingsRootCategory.PLAYBACK_QUALITY,
     "permission_settings" to SettingsRootCategory.PRIVACY_PERMISSION,
     "space_privacy_settings" to SettingsRootCategory.PRIVACY_PERMISSION,
     "login_activity_settings" to SettingsRootCategory.PRIVACY_PERMISSION,
@@ -161,6 +164,7 @@ internal fun resolveSettingsNavParentRoute(childRoute: String?): String? {
         "animation_settings" -> SETTINGS_ROUTE_BASE
         in SETTINGS_DEPTH2_ROUTE_BASES -> SETTINGS_CATEGORY_ROUTE_BASE
         "icon_settings" -> "appearance_settings"
+        "agent_filter_settings" -> "playback_settings"
         "custom_push_settings" -> "message_notification_settings"
         "builtin_plugin_settings", "json_plugin_editor", "plugin_skin_catalog",
         "content_filter_history", "js_plugin" -> "plugins_settings"

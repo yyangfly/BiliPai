@@ -7,6 +7,7 @@ import com.android.purebilibili.core.ui.components.AppIcon
 import com.android.purebilibili.core.ui.components.AppText
 
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.os.Build
 import android.provider.Settings
 import android.widget.Toast
@@ -35,6 +36,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.background
+import androidx.core.content.ContextCompat
 import com.android.purebilibili.R
 import com.android.purebilibili.core.util.CacheClearTarget
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -144,7 +146,7 @@ fun SettingsScreen(
     val feedApiType by remember(context) { SettingsManager.getFeedApiType(context) }.collectAsStateWithLifecycle(initialValue = SettingsManager.FeedApiType.WEB
     )
     val autoCheckUpdateEnabled by remember(context) { SettingsManager.getAutoCheckAppUpdate(context) }
-        .collectAsStateWithLifecycle(initialValue = true)
+        .collectAsStateWithLifecycle(initialValue = SettingsManager.DEFAULT_AUTO_CHECK_APP_UPDATE)
     val appUpdateChannel by remember(context) { SettingsManager.getAppUpdateChannel(context) }
         .collectAsStateWithLifecycle(initialValue = SettingsManager.AppUpdateChannel.STABLE)
     val incrementalTimelineRefreshEnabled by remember(context) { SettingsManager.getIncrementalTimelineRefresh(context) }
@@ -340,8 +342,26 @@ fun SettingsScreen(
     val onEasterEggChange: (Boolean) -> Unit = { enabled ->
         scope.launch { SettingsManager.setEasterEggEnabled(context, enabled) }
     }
+    val updateNotificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) scope.launch { PersonalUpdateReminder.checkOnce(context) }
+    }
     val onAutoCheckUpdateChange: (Boolean) -> Unit = { enabled ->
-        scope.launch { SettingsManager.setAutoCheckAppUpdate(context, enabled) }
+        scope.launch {
+            SettingsManager.setAutoCheckAppUpdate(context, enabled)
+            if (usesPersonalAppUpdates()) {
+                PersonalUpdateReminder.configure(context, enabled)
+                if (enabled) {
+                    val permission = android.Manifest.permission.POST_NOTIFICATIONS
+                    if (Build.VERSION.SDK_INT >= 33 &&
+                        ContextCompat.checkSelfPermission(context, permission) != PackageManager.PERMISSION_GRANTED
+                    ) {
+                        updateNotificationPermission.launch(permission)
+                    } else {
+                        PersonalUpdateReminder.checkOnce(context)
+                    }
+                }
+            }
+        }
     }
     val onAppUpdateChannelChange: (SettingsManager.AppUpdateChannel) -> Unit = { channel ->
         scope.launch { SettingsManager.setAppUpdateChannel(context, channel) }

@@ -120,7 +120,7 @@ internal val playbackSettingDirectory = listOf(
     PlaybackSettingItem("playback.auto_skip_op_ed", "自动跳过片头片尾", SettingsRootCategory.PLAYBACK_QUALITY, SettingsSearchFocusIds.PLAYBACK_INTERACTION, null),
     PlaybackSettingItem(
         settingId = AI_REPLY_FILTER_SETTING_ID,
-        title = "AI 挂机评论过滤",
+        title = "AI Agent 屏蔽",
         page = SettingsRootCategory.COMMENTS_CONTENT,
         sectionKey = SettingsSearchFocusIds.PLAYBACK_COMMENTS,
         observeValue = { context ->
@@ -128,7 +128,7 @@ internal val playbackSettingDirectory = listOf(
                 context.getString(if (rules.hideAiReplies) R.string.ai_reply_filter_on else R.string.ai_reply_filter_off)
             }
         },
-        aliases = listOf("大肥鱼", "AI 评论", "挂机评论", "评论过滤", "评论白名单"),
+        aliases = listOf("大肥鱼", "AI 评论", "挂机评论", "评论过滤", "评论白名单", "Agent 黑名单"),
     ),
     PlaybackSettingItem(
         settingId = SUB_REPLY_STYLE_SETTING_ID,

@@ -68,6 +68,9 @@ internal class AppUpdateDownloadWorker(
         val expectedSha256 = inputData.getString(KEY_EXPECTED_SHA256)
             ?.lowercase()
             ?.takeIf(String::isNotBlank)
+        if (usesPersonalAppUpdates() && !isAppUpdateSha256(expectedSha256)) {
+            return@withContext Result.failure(errorData("定制更新缺少 SHA-256 校验信息"))
+        }
         val mirrorUrl = inputData.getString(KEY_MIRROR_URL)?.takeIf(String::isNotBlank)
         if (mirrorUrl != null && !isAppUpdateSha256(expectedSha256)) {
             return@withContext Result.failure(errorData("此版本未提供 SHA-256，请使用 GitHub 下载"))

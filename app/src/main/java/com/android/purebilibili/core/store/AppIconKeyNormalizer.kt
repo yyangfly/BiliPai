@@ -3,7 +3,7 @@ package com.android.purebilibili.core.store
 const val APP_ICON_COMPONENT_PACKAGE_NAME = "com.android.purebilibili"
 const val APP_ICON_COMPAT_ALIAS_CLASS_NAME = "$APP_ICON_COMPONENT_PACKAGE_NAME.MainActivityAlias3D"
 
-const val DEFAULT_APP_ICON_KEY = "icon_blue_snow_maid"
+const val DEFAULT_APP_ICON_KEY = "icon_bilipai_pink"
 
 private val APPEARANCE_APP_ICON_KEYS = setOf(
     "icon_blue_snow_maid",
@@ -106,7 +106,8 @@ fun normalizeAppIconKey(rawKey: String?): String {
 
     return when (key) {
         "icon_bilipai_violet", "icon_bilipai_green", "icon_bilipai_ink" -> "icon_bilipai"
-        "default", "Blue Snow Maid", "蓝雪女仆" -> "icon_blue_snow_maid"
+        "default" -> DEFAULT_APP_ICON_KEY
+        "Blue Snow Maid", "蓝雪女仆" -> "icon_blue_snow_maid"
         "Blue Snow Maid Announcement", "蓝雪女仆·喇叭", "蓝雪女仆喇叭" -> "icon_blue_snow_maid_announcement"
         "Blue Snow Maid Front", "蓝雪女仆·正面", "蓝雪女仆正面" -> "icon_blue_snow_maid_front"
         "3D" -> "icon_3d"

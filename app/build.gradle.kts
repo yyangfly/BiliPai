@@ -110,6 +110,11 @@ val debugUiToolingRuntimeEnabled = providers.gradleProperty("bili.debug.uiToolin
     .map(String::toBoolean)
     .orElse(false)
     .get()
+val devUpgradeDebug = providers.gradleProperty("bili.dev.upgradeDebug")
+    .map(String::toBoolean)
+    .orElse(false)
+    .get()
+val personalDevVersionCode = providers.gradleProperty("bili.dev.versionCode").map(String::toInt).orNull
 val buildCommitSha = providers.gradleProperty("bili.build.commitSha")
     .orElse("local")
     .get()
@@ -221,8 +226,9 @@ android {
         create("dev") {
             // Dev 保持“接近发布”的验证语义，不用于日常本地快速迭代。
             initWith(getByName("release"))
-            applicationIdSuffix = ".dev"
-            versionNameSuffix = "-dev"
+            // 个人包可沿用现有 Debug 安装的应用 ID 和签名。
+            applicationIdSuffix = if (devUpgradeDebug) ".debug" else ".dev"
+            versionNameSuffix = if (devUpgradeDebug) "-optimized" else "-dev"
             resValue("string", "app_name", "BiliPai Dev")
             buildConfigField("boolean", "ALLOW_HARDCODED_DNS_FALLBACK", "true")
             buildConfigField("boolean", "ENABLE_VERBOSE_DEBUG_LOGS", "false")
@@ -335,6 +341,12 @@ androidComponents {
     onVariants(selector().withBuildType("release")) { variant ->
         // 缩小正式 APK 下载体积，原生库由系统在安装时解压。
         variant.packaging.jniLibs.useLegacyPackaging.set(true)
+    }
+
+    onVariants(selector().withBuildType("dev")) { variant ->
+        if (devUpgradeDebug) personalDevVersionCode?.let { code ->
+            variant.outputs.forEach { it.versionCode.set(code) }
+        }
     }
 
     onVariants(selector().all()) { variant ->

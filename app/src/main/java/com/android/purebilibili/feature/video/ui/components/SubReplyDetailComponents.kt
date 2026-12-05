@@ -1,5 +1,7 @@
 package com.android.purebilibili.feature.video.ui.components
 
+import com.android.purebilibili.data.repository.CommentAutoPagingGate
+import com.android.purebilibili.data.repository.CommentPageVisibility
 import android.widget.Toast
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
@@ -221,7 +223,8 @@ internal fun shouldRenderSubReplyConversationAction(
 
 internal fun resolveSubReplyConversationItems(
     anchorReply: ReplyItem,
-    subReplies: List<ReplyItem>
+    subReplies: List<ReplyItem>,
+    keepUnlistedAnchor: Boolean = true,
 ): List<ReplyItem> {
     val dialogId = anchorReply.dialog
     val parentId = anchorReply.parent
@@ -238,7 +241,7 @@ internal fun resolveSubReplyConversationItems(
                     candidate.parent == parentId
                 ))
     }
-    return filtered.ifEmpty { listOf(anchorReply) }.distinctBy { it.rpid }
+    return filtered.ifEmpty { if (keepUnlistedAnchor) listOf(anchorReply) else emptyList() }.distinctBy { it.rpid }
 }
 
 internal fun resolveSubReplyDetailListScrollResetKey(
@@ -547,7 +550,8 @@ internal fun SubReplyDetailContent(
         } else {
             resolveSubReplyConversationItems(
                 anchorReply = anchor,
-                subReplies = subReplies
+                subReplies = subReplies,
+                keepUnlistedAnchor = false,
             )
         }
     }
@@ -650,11 +654,11 @@ internal fun SubReplyDetailContent(
                 isEnd = isEnd
             )
     }
-    LaunchedEffect(shouldLoadMore, paginationPage) {
-        if (shouldLoadMore) onLoadMore()
-    }
-    LaunchedEffect(shouldPrefetchShortList, visibleReplies.size, detailReplyDisplayCount, paginationPage) {
-        if (shouldPrefetchShortList) onLoadMore()
+    val pagingGate = remember(threadRootId, sortMode, activeConversationId) { CommentAutoPagingGate() }
+    val pageVisibility = CommentPageVisibility(paginationPage, visibleReplies)
+    LaunchedEffect(shouldLoadMore, shouldPrefetchShortList, pageVisibility, isRefreshing) {
+        if (isRefreshing) pagingGate.reset()
+        else if ((shouldLoadMore || shouldPrefetchShortList) && pagingGate.request(pageVisibility)) onLoadMore()
     }
     LaunchedEffect(threadRootId, effectiveConversationMode, activeConversationId, sortMode) {
         val previousMode = previousConversationMode
@@ -721,7 +725,8 @@ internal fun SubReplyDetailContent(
                 targetReplyHandled = true
                 highlightedTargetId = targetReplyId
             }
-            error == null && !isLoading && !isEnd && rootReply != null -> onLoadMore()
+            error == null && !isLoading && !isRefreshing && !isEnd && rootReply != null &&
+                pagingGate.request(pageVisibility) -> onLoadMore()
             error == null && !isLoading && isEnd && rootReply != null -> {
                 targetReplyHandled = true
                 targetReplyMissing = true
@@ -856,7 +861,7 @@ internal fun SubReplyDetailContent(
                     contentPadding = PaddingValues(bottom = layoutPolicy.listBottomPaddingDp.dp)
                 ) {
                     item(key = "root_reply") {
-                        val connectRoot = page.threadRows.isNotEmpty()
+                        val connectRoot = page.threadRows.isNotEmpty() && rootReply?.agentHiddenThreadRoot != true
                         val sectionStartPadding = if (connectRoot) {
                             resolveReplyItemLayoutPolicy().dividerStartPaddingDp.dp
                         } else {

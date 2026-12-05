@@ -134,6 +134,8 @@ import com.android.purebilibili.feature.settings.AppUpdateDialogHost
 import com.android.purebilibili.feature.settings.AppUpdateDownloadState
 import com.android.purebilibili.feature.settings.AppUpdateDownloadStatus
 import com.android.purebilibili.feature.settings.AppUpdateInstallAction
+import com.android.purebilibili.feature.settings.PersonalUpdateReminder
+import com.android.purebilibili.feature.settings.usesPersonalAppUpdates
 import com.android.purebilibili.feature.settings.AppLanguage
 import com.android.purebilibili.feature.settings.applyAppLanguage
 import com.android.purebilibili.core.theme.resolveEffectiveDynamicColorEnabled
@@ -1407,6 +1409,10 @@ class MainActivity : AppCompatActivity() {
             LaunchedEffect(Unit) {
                 try {
                     val autoCheckUpdateEnabled = SettingsManager.getAutoCheckAppUpdate(context).first()
+                    if (usesPersonalAppUpdates()) {
+                        PersonalUpdateReminder.configure(context, autoCheckUpdateEnabled)
+                        return@LaunchedEffect
+                    }
                     val updateChannel = SettingsManager.getAppUpdateChannel(context).first()
                     val gateAllowsCheck = AppUpdateAutoCheckGate.tryMarkChecked()
                     if (shouldRunAppEntryAutoCheck(autoCheckUpdateEnabled, gateAllowsCheck)) {
@@ -1422,6 +1428,22 @@ class MainActivity : AppCompatActivity() {
                     }
                 } finally {
                     startupUpdateCheckFinished = true
+                }
+            }
+
+            LaunchedEffect(openPersonalUpdate) {
+                if (openPersonalUpdate) {
+                    val result = AppUpdateChecker.check(BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE)
+                    result.onSuccess { info ->
+                        if (info.isUpdateAvailable) {
+                            startupUpdateCheckResult = info
+                        } else {
+                            Toast.makeText(context, info.message, Toast.LENGTH_SHORT).show()
+                        }
+                    }.onFailure {
+                        Toast.makeText(context, R.string.settings_update_error, Toast.LENGTH_SHORT).show()
+                    }
+                    openPersonalUpdate = false
                 }
             }
             
@@ -3049,6 +3071,7 @@ class MainActivity : AppCompatActivity() {
     private var intentLinkJob: Job? = null
     private var intentLinkRequestId = 0L
     private var resolvingIntentLink by mutableStateOf(false)
+    private var openPersonalUpdate by mutableStateOf(false)
 
     private fun cancelIntentLinkResolution() {
         intentLinkRequestId++
@@ -3063,6 +3086,11 @@ class MainActivity : AppCompatActivity() {
      */
     private fun handleIntent(intent: Intent?) {
         if (intent == null) return
+        if (intent.action == PersonalUpdateReminder.OPEN_UPDATE_ACTION && usesPersonalAppUpdates()) {
+            openPersonalUpdate = true
+            intent.action = null
+            return
+        }
         if (intent.action == Intent.ACTION_SEARCH) {
             openExternalSearch(intent.getStringExtra(SearchManager.QUERY))
             return

@@ -6,7 +6,7 @@ import com.android.purebilibili.feature.comment.CommentPageRequest
 import com.android.purebilibili.feature.dynamic.components.DynamicDisplayMode
 
 import com.android.purebilibili.feature.video.viewmodel.filteredSubReplies
-import com.android.purebilibili.core.filter.contentFiltered
+import com.android.purebilibili.core.filter.commentContentFiltered
 import com.android.purebilibili.feature.video.viewmodel.ReplyListProjection
 
 import android.app.Application
@@ -1270,7 +1270,7 @@ class DynamicViewModel(application: Application) : AndroidViewModel(application)
     // 评论区单一状态源：所有字段一次发射，避免「评论已到但 loading 还没关」这类中间帧。
     private val _commentUiState = MutableStateFlow(DynamicCommentUiState())
     private val commentRepliesProjection = ReplyListProjection(foldDetectedReplies = true)
-    internal val commentUiState: StateFlow<DynamicCommentUiState> = _commentUiState.contentFiltered(viewModelScope) { state, rules ->
+    internal val commentUiState: StateFlow<DynamicCommentUiState> = _commentUiState.commentContentFiltered(viewModelScope) { state, rules ->
         val upMid = _selectedDynamic.value?.takeIf { it.id_str == state.dynamicId }
             ?.modules?.module_author?.mid ?: 0L
         val content = commentRepliesProjection.project(
@@ -1278,7 +1278,11 @@ class DynamicViewModel(application: Application) : AndroidViewModel(application)
             rules,
             upMid,
         )
-        state.copy(comments = content.items.toImmutableList(), pinnedReply = content.root)
+        state.copy(
+            comments = content.items.toImmutableList(),
+            pinnedReply = content.root,
+            pinnedReplyFiltered = state.pinnedReply != null && content.root == null,
+        )
     }
 
     private val _dynamicCommentSortMode = MutableStateFlow(CommentSortMode.HOT)

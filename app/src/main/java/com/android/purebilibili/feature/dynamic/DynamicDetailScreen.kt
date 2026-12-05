@@ -64,6 +64,9 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import coil3.imageLoader
 import com.android.purebilibili.R
+import com.android.purebilibili.core.ui.components.AppTextButton
+import com.android.purebilibili.data.repository.CommentAutoPagingGate
+import com.android.purebilibili.data.repository.CommentPageVisibility
 import com.android.purebilibili.core.ui.ImmersiveAppScaffold as AppScaffold
 import com.android.purebilibili.core.ui.AppSplitLayout
 import com.android.purebilibili.core.ui.AppTopBar
@@ -442,7 +445,7 @@ fun DynamicDetailScreen(
                                     val current = commentUiState
                                     val pinReady = (openCommentRootRpid <= 0L && openCommentTargetRpid <= 0L) ||
                                         current.pinnedReply?.rpid == current.pinnedRootReplyId ||
-                                        current.pinnedReplyError != null
+                                        current.pinnedReplyError != null || current.pinnedReplyFiltered
                                     current.dynamicId == state.item.id_str && !current.isLoading && pinReady &&
                                         listState.layoutInfo.totalItemsCount > headerIndex
                                 }.first { it }
@@ -452,7 +455,11 @@ fun DynamicDetailScreen(
                     }
                 }
 
-                LaunchedEffect(detailListState, commentListState, useSplitLayout) {
+                val pagingGate = remember(commentTargetKey, commentSortMode) { CommentAutoPagingGate() }
+                LaunchedEffect(pagingGate, commentUiState.isRefreshing) {
+                    if (commentUiState.isRefreshing) pagingGate.reset()
+                }
+                LaunchedEffect(detailListState, commentListState, useSplitLayout, pagingGate) {
                     snapshotFlow {
                         // 分栏时右栏列表负责触底加载，竖屏时主列表负责。
                         // 加载中/条数变化必须在 snapshotFlow 内读取，不能当 LaunchedEffect key，
@@ -468,13 +475,11 @@ fun DynamicDetailScreen(
                                 hasMore = current.hasMore,
                                 isLoading = current.isLoading || current.isRefreshing || current.refreshError != null,
                                 isLoadingMore = current.isLoadingMore,
-                            )) current.nextPage else null
+                            )) CommentPageVisibility(current.nextPage, current.comments) else null
                     }
                         .distinctUntilChanged()
                         .filterNotNull()
-                        .collect {
-                            interactionViewModel.loadMoreComments()
-                        }
+                        .collect { if (pagingGate.request(it)) interactionViewModel.loadMoreComments() }
                 }
 
                 val showCommentsInPlace: () -> Unit = {
@@ -679,6 +684,14 @@ fun DynamicDetailScreen(
                                     .padding(AppSpacingTokens.Medium),
                                 onRetry = interactionViewModel::loadMoreComments,
                             )
+                        }
+                    } else if (commentUiState.hasMore && !commentsLoadingMore && !commentUiState.isLoading &&
+                        !commentUiState.isRefreshing
+                    ) {
+                        item(key = "dynamic_detail_comment_more") {
+                            AppTextButton(onClick = interactionViewModel::loadMoreComments, modifier = Modifier.fillMaxWidth()) {
+                                AppText(stringResource(R.string.agent_filter_load_more))
+                            }
                         }
                     }
                 }

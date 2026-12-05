@@ -267,7 +267,7 @@ class TvAppViewModel(application: Application, private val savedState: SavedStat
     fun loadMoreComments() {
         val current = mutableState.value.comments
         if (current.loading || current.sub != null) return
-        if (current.items.isEmpty() || !current.hasMore) return
+        if (!current.hasMore) return
         loadCommentsList(reset = false)
     }
 
@@ -338,7 +338,7 @@ class TvAppViewModel(application: Application, private val savedState: SavedStat
                     previousTotalCount = root.rcount.takeIf { it > 0 } ?: root.count,
                 )
                 mutableState.update { it.copy(comments = it.comments.copy(sub = TvSubRepliesState(
-                    root = root, items = items, totalCount = totalCount, loading = false,
+                    root = data.root ?: root, items = items, totalCount = totalCount, loading = false,
                     isEnd = isSortedSubReplyPageEnd(data.cursor.isEnd, data.grpcNextOffset),
                     nextOffset = data.grpcNextOffset.takeIf { it.isNotBlank() },
                 ))) }
@@ -372,7 +372,7 @@ class TvAppViewModel(application: Application, private val savedState: SavedStat
                 val fetched = data.replies.orEmpty()
                 val items = (sub.items + fetched).distinctBy { it.rpid }
                 val isEnd = resolveSubReplyPageEnd(
-                    cursorIsEnd = data.cursor.isEnd, fetchedReplyCount = fetched.size,
+                    cursorIsEnd = data.cursor.isEnd, fetchedReplyCount = data.repliesBeforeDisplayFilter ?: fetched.size,
                     loadedReplyCount = items.size, remoteReplyCount = sub.totalCount,
                     requestedPage = page, pageSize = 20, restPage = data.page,
                 )

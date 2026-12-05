@@ -70,7 +70,8 @@ internal fun BiliPaiNavKey.toLegacyRoute(): String {
         is BiliPaiNavKey.BuiltinPluginSettings -> "${routeBase}/${encodeRouteValue(pluginId)}"
         is BiliPaiNavKey.JsonPluginEditor -> pluginId?.let { "${routeBase}/${encodeRouteValue(it)}" } ?: routeBase
         BiliPaiNavKey.PluginSkinCatalog,
-        BiliPaiNavKey.ContentFilterHistory -> routeBase
+        BiliPaiNavKey.ContentFilterHistory,
+        BiliPaiNavKey.AgentFilterSettings -> routeBase
         is BiliPaiNavKey.JsPluginContent -> ScreenRoutes.JsPluginContent.createRoute(pluginId)
         is BiliPaiNavKey.ExternalMedia -> ScreenRoutes.ExternalMedia.createRoute(launchId)
         BiliPaiNavKey.BottomBarSettings -> ScreenRoutes.BottomBarSettings.route
@@ -232,6 +233,7 @@ internal fun legacyRouteToBiliPaiNavKey(route: String?): BiliPaiNavKey {
             BiliPaiNavKey.JsonPluginEditor(segments.getOrNull(1)?.let(::decodeRouteValue))
         normalized == BiliPaiNavKey.PluginSkinCatalog.routeBase -> BiliPaiNavKey.PluginSkinCatalog
         normalized == BiliPaiNavKey.ContentFilterHistory.routeBase -> BiliPaiNavKey.ContentFilterHistory
+        normalized == BiliPaiNavKey.AgentFilterSettings.routeBase -> BiliPaiNavKey.AgentFilterSettings
         segments.firstOrNull() == "js_plugin" && segments.size >= 2 -> {
             BiliPaiNavKey.JsPluginContent(pluginId = decodeRouteValue(segments[1]))
         }

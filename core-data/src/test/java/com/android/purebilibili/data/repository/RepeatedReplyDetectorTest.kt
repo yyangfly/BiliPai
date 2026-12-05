@@ -47,7 +47,7 @@ class RepeatedReplyDetectorTest {
             rules, replies.asSequence(), currentMid = 0L, foldDetectedReplies = true, recordHits = true,
         )
         repeat(2) {
-            assertTrue(filter.filter(replies).all { it.repeatedReplyFolded && !it.aiBotFolded })
+            assertTrue(filter.filter(replies).all { it.repeatedReplyFolded && !it.agentHiddenThreadRoot })
         }
         val history = ContentFilterHistory.snapshot(FilteredContentKind.COMMENT)
             .filter { it.id in setOf("7601", "7602", "7603") }

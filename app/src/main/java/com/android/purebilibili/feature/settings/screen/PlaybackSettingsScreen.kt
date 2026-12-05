@@ -106,6 +106,7 @@ fun PlaybackSettingsScreen(
     viewModel: SettingsViewModel = viewModel(),
     onBack: () -> Unit,
     page: PlaybackSettingsPage = PlaybackSettingsPage.PLAYBACK,
+    onOpenAgentFilter: () -> Unit = {},
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val homeConfiguration = rememberSettingsHomeConfiguration()
@@ -124,7 +125,9 @@ fun PlaybackSettingsScreen(
         topBarBlurEnabled = state.headerBlurEnabled,
     ) {
         CompositionLocalProvider(LocalSettingsLiquidGlassEnabled provides homeConfiguration.isLiquidGlassEnabled) {
-            PlaybackSettingsContent(viewModel = viewModel, state = state, page = effectivePage)
+            PlaybackSettingsContent(
+                viewModel = viewModel, state = state, page = effectivePage, onOpenAgentFilter = onOpenAgentFilter,
+            )
         }
     }
 }
@@ -138,6 +141,7 @@ fun PlaybackSettingsContent(
     state: SettingsUiState,
     modifier: Modifier = Modifier,
     page: PlaybackSettingsPage = PlaybackSettingsPage.PLAYBACK,
+    onOpenAgentFilter: () -> Unit = {},
 ) {
     val preferencesState by viewModel.playbackPreferences.collectAsStateWithLifecycle()
     val playbackPreferences = preferencesState
@@ -1846,6 +1850,7 @@ SettingsItemAnchor("playback.data_saver_mode") {
                         state = state,
                         viewModel = viewModel,
                         playbackControls = false,
+                        onOpenAgentFilter = onOpenAgentFilter,
                     )
                 }
             }
@@ -1871,6 +1876,7 @@ private fun PlaybackInteractionSettingsSection(
     state: SettingsUiState,
     viewModel: SettingsViewModel,
     playbackControls: Boolean,
+    onOpenAgentFilter: () -> Unit = {},
 ) {
     val playerConfiguration = rememberSettingsPlayerConfiguration()
     val scope = rememberCoroutineScope()
@@ -2575,7 +2581,7 @@ SettingsItemAnchor("playback.comment_collapsed_reply_preview_limit") {
 }
         AppPreferenceDivider()
         SettingsItemAnchor(AI_REPLY_FILTER_SETTING_ID) {
-            AiReplyFilterPreference()
+            AiReplyFilterPreference(onOpenAgentFilter)
         }
         AppPreferenceDivider()
         SettingsItemAnchor(SUB_REPLY_STYLE_SETTING_ID) {

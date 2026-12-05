@@ -1,6 +1,6 @@
 package com.android.purebilibili.feature.video.viewmodel
 
-import com.android.purebilibili.core.filter.contentFiltered
+import com.android.purebilibili.core.filter.commentContentFiltered
 
 import android.content.Context
 import android.net.Uri
@@ -283,8 +283,8 @@ class VideoCommentViewModel : ViewModel() {
     private val _fullSearchState = MutableStateFlow(FullCommentSearchUiState())
     val fullSearchState = _fullSearchState.asStateFlow()
     private val _fullSearchReplies = MutableStateFlow<List<ReplyItem>>(emptyList())
-    private val fullSearchRepliesProjection = ReplyListProjection()
-    val fullSearchReplies = _fullSearchReplies.contentFiltered(viewModelScope) { replies, rules ->
+    private val fullSearchRepliesProjection = ReplyListProjection(preloadAvatars = false)
+    val fullSearchReplies = _fullSearchReplies.commentContentFiltered(viewModelScope) { replies, rules ->
         fullSearchRepliesProjection.project(replies, rules, _commentState.value.upMid)
     }
     private var fullSearchJob: Job? = null

@@ -1,9 +1,12 @@
 package com.android.purebilibili.feature.comment
 
+import com.android.purebilibili.core.store.ContentFilterSnapshot
 import com.android.purebilibili.data.model.response.CommentMainListContinuation
 import com.android.purebilibili.data.model.response.CommentMainListRoute
 import com.android.purebilibili.data.model.response.ReplyCursor
 import com.android.purebilibili.data.model.response.ReplyData
+import com.android.purebilibili.data.model.response.ReplyItem
+import com.android.purebilibili.data.repository.ReplyContentFilter
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.cancelAndJoin
@@ -18,6 +21,46 @@ import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class CommentPagingSessionTest {
+    @Test fun aFilteredFirstPageKeepsTheNextCursorAndManualAppendReachesVisibleReplies() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        try {
+            val requested = mutableListOf<CommentPageRequest>()
+            val visible = mutableListOf<Long>()
+            val next = CommentMainListContinuation(CommentMainListRoute.GRPC, offset = "raw-next")
+            var end = false
+            val session = CommentPagingSession(
+                mainList = true,
+                load = { request ->
+                    requested += request
+                    if (request.page == 1) {
+                        ReplyData(replies = listOf(ReplyItem(rpid = 1, mid = 101)), mainListContinuation = next)
+                    } else {
+                        ReplyData(replies = listOf(ReplyItem(rpid = 2, mid = 102)), cursor = ReplyCursor(isEnd = true))
+                    }
+                },
+                onPage = { _, data ->
+                    val batch = data.replies.orEmpty()
+                    val rules = ContentFilterSnapshot(aiReplyRememberedMids = setOf(101L))
+                    visible += ReplyContentFilter(rules, batch.asSequence(), currentMid = 0).filter(batch).map { it.rpid }
+                },
+                onState = { _, done, _ -> end = done },
+            )
+            val job = backgroundScope.launch { session.run() }
+            runCurrent()
+            assertTrue(visible.isEmpty())
+            assertFalse(end)
+            assertEquals(listOf(CommentPageRequest()), requested)
+            session.loadMore()
+            runCurrent()
+            assertEquals(listOf(CommentPageRequest(), CommentPageRequest(2, next)), requested)
+            assertEquals(listOf(2L), visible)
+            assertTrue(end)
+            job.cancelAndJoin()
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
     @Test fun pendingFirstPageStaysLoadingUntilRowsAreAppliedAndRealFailureCanRetry() = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         try {

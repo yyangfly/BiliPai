@@ -4,6 +4,8 @@
 
 The local comment detector adapts scoring rules from [dafeiyu-cleaner v1.4.0](https://github.com/liyupi/dafeiyu-cleaner/tree/v1.4.0), copyright 2026 大肥鱼消除计划 contributors, under the MIT License. The bundled license is in `app/src/main/assets/licenses/dafeiyu-cleaner.LICENSE`.
 
+User-defined nickname patterns use [RE2/J 1.8](https://github.com/google/re2j/releases/tag/re2j-1.8) for linear-time matching. Its license and copyright notices are in `app/src/main/assets/licenses/re2j.LICENSE`.
+
 ## Local RSS article extraction
 
 The RSS reader uses [Readability4J](https://github.com/dankito/Readability4J)

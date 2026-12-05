@@ -1,6 +1,11 @@
 // 文件路径: feature/dynamic/components/DynamicCommentSheet.kt
 package com.android.purebilibili.feature.dynamic.components
 
+import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.R
+import com.android.purebilibili.core.ui.components.AppTextButton
+import com.android.purebilibili.data.repository.CommentAutoPagingGate
+import com.android.purebilibili.data.repository.CommentPageVisibility
 import com.android.purebilibili.feature.video.ui.components.commentThreadNavigationBlur
 import com.android.purebilibili.core.ui.AppContentColors
 import com.android.purebilibili.core.ui.components.AppIcon
@@ -305,7 +310,7 @@ fun DynamicCommentSheet(
 
     // 服务端分页状态与显示计数分离；最新值由稳定的触底监听读取。
     val canLoadMore by rememberUpdatedState(hasMore && !isLoading && !isRefreshing && !hasRefreshError && !isLoadingMore)
-    val latestNextPage by rememberUpdatedState(nextPage)
+    val pageVisibility by rememberUpdatedState(CommentPageVisibility(nextPage, comments))
     val latestOnLoadMore by rememberUpdatedState(onLoadMore)
     var showImagePreview by remember { mutableStateOf(false) }
     var previewImages by remember { mutableStateOf<List<String>>(emptyList()) }
@@ -334,16 +339,17 @@ fun DynamicCommentSheet(
         )
     }
 
-    LaunchedEffect(listState) {
+    val pagingGate = remember(sortMode) { CommentAutoPagingGate() }
+    LaunchedEffect(isRefreshing, pagingGate) { if (isRefreshing) pagingGate.reset() }
+    LaunchedEffect(listState, pagingGate) {
         snapshotFlow {
             val lastVisibleIndex = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
             val itemCount = listState.layoutInfo.totalItemsCount
-            // 返回页码，使空页/重复页后仍可消费已前进的游标，不依赖评论条数改变。
-            if (canLoadMore && itemCount > 0 && lastVisibleIndex >= itemCount - 4) latestNextPage else null
+            if (canLoadMore && itemCount > 0 && lastVisibleIndex >= itemCount - 4) pageVisibility else null
         }
             .distinctUntilChanged()
             .filterNotNull()
-            .collect { latestOnLoadMore() }
+            .collect { if (pagingGate.request(it)) latestOnLoadMore() }
     }
     val emoteCatalogSessionKey = DynamicEmoteCatalog.currentSessionKey()
     var emoteMap by remember(emoteCatalogSessionKey) {
@@ -521,7 +527,8 @@ fun DynamicCommentSheet(
                                     contentType = "dynamic_comment_empty",
                                 ) {
                                     Box(
-                                        modifier = Modifier.fillParentMaxSize(),
+                                        modifier = if (hasMore) Modifier.fillMaxWidth().fillParentMaxHeight(0.6f)
+                                            else Modifier.fillParentMaxSize(),
                                         contentAlignment = Alignment.Center
                                     ) {
                                         Column(
@@ -617,6 +624,13 @@ fun DynamicCommentSheet(
                                                 AdaptiveLoadingIndicator(size = AppSpacingTokens.ExtraLarge)
                                             }
                                         }
+                                    }
+                                }
+                            }
+                            if (canLoadMore) {
+                                item(key = "dynamic_comment_more") {
+                                    AppTextButton(onClick = onLoadMore, modifier = Modifier.fillMaxWidth()) {
+                                        AppText(stringResource(R.string.agent_filter_load_more))
                                     }
                                 }
                             }

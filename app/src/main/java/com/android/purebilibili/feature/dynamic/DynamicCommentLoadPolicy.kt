@@ -179,6 +179,7 @@ internal data class DynamicCommentUiState(
     val pinnedRootReplyId: Long = 0L,
     val pinnedTargetReplyId: Long = 0L,
     val pinnedReply: ReplyItem? = null,
+    val pinnedReplyFiltered: Boolean = false,
     val pinnedReplyError: String? = null,
     val pinnedReplyIds: ImmutableSet<Long> = persistentSetOf(),
 )

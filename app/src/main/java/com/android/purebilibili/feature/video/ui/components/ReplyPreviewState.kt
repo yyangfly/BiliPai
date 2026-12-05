@@ -9,6 +9,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.onVisibilityChanged
+import com.android.purebilibili.core.filter.AgentAvatarScreening
 import com.android.purebilibili.core.store.AccountSessionIdentity
 import com.android.purebilibili.core.store.ContentFilterRules
 import com.android.purebilibili.core.store.TokenManager
@@ -127,25 +128,30 @@ internal fun rememberReplyPreviewState(
     val projectedSeed = item.replies.orEmpty()
     val displayReplies = if (enabled && replies.size > projectedSeed.size) {
         val rules by ContentFilterRules.current.collectAsStateWithLifecycle()
+        val avatarRevision by AgentAvatarScreening.matchRevision.collectAsStateWithLifecycle()
         // 原有预览已由页面投影，补拉的回复按当前规则处理后才进入展示列表。
         val snapshot = rules
         val root = remember(item, replies) { item.copy(replies = replies) }
         var projected by remember(snapshot, root, projectedSeed, upMid, account) { mutableStateOf(projectedSeed) }
-        LaunchedEffect(snapshot, root, projectedSeed, upMid, account) {
+        LaunchedEffect(snapshot, root, projectedSeed, upMid, account, avatarRevision) {
             if (snapshot != null) {
                 projected = withContext(Dispatchers.Default) {
                     val seededById = projectedSeed.associateBy { it.rpid }
+                    val currentMid = account.mid ?: 0L
+                    val evidence = sequenceOf(root)
+                    val avatarMatches = AgentAvatarScreening.matchedAuthors(evidence, snapshot, currentMid)
                     val filter = ReplyContentFilter(
                         snapshot,
-                        sequenceOf(root),
+                        evidence,
                         upMid = upMid,
-                        currentMid = account.mid ?: 0L,
+                        currentMid = currentMid,
                         foldDetectedReplies = true,
                         recordHits = true,
+                        avatarMatchedAuthors = avatarMatches,
                     )
                     replies.mapNotNull { reply ->
-                        filter.filter(seededById[reply.rpid] ?: reply)
-                    }
+                        filter.filter(seededById[reply.rpid] ?: reply, nested = true)
+                    }.also { filter.persistAgentHits() }
                 }
             }
         }

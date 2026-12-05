@@ -2,9 +2,8 @@ package com.android.purebilibili.core.store
 
 import android.content.Context
 import androidx.datastore.preferences.core.*
+import com.android.purebilibili.data.repository.AgentFilterPolicy
 import kotlinx.coroutines.flow.*
-
-private const val DEFAULT_HIDE_AI_REPLIES = true
 
 enum class ContentFilterScope { VIDEO, COMMENT, DANMAKU, DYNAMIC }
 enum class ContentVideoSurface { RECOMMEND, POPULAR, RANK, SEARCH, RELATED, OTHER }
@@ -36,10 +35,13 @@ data class ContentFilterSnapshot(
     val legacyDanmakuKeywords: List<String> = emptyList(),
     val danmakuFilteringEnabled: Boolean = false,
     val videoPolicy: ContentVideoKeywordPolicy = ContentVideoKeywordPolicy(),
-    val hideAiReplies: Boolean = DEFAULT_HIDE_AI_REPLIES,
+    val hideAiReplies: Boolean = true,
     val filterRepeatedReplies: Boolean = false,
     val aiReplyAllowedMids: Set<Long> = emptySet(),
     val aiReplyConfirmedMids: Set<Long> = emptySet(),
+    val aiReplyRememberedMids: Set<Long> = emptySet(),
+    val aiReplyPolicy: AgentFilterPolicy = AgentFilterPolicy(),
+    val aiReplyRevision: Long = 0L,
 ) {
     private val titleRegex by lazy { compileContentTitlePattern(videoTitlePattern) }
     private val sharedKeywordMatcher by lazy { ContentKeywordMatcher.compile(keywords) }
@@ -92,9 +94,6 @@ object ContentFilterRules {
     private val scopeKey = stringSetPreferencesKey("content.shared_keyword_scopes")
     private val legacyWords = stringPreferencesKey(ContentDisplaySettings.COMMENT_BLOCKED_KEYWORDS)
     private val repeatedReplies = booleanPreferencesKey("content.filter_repeated_replies")
-    private val hideAiReplies = booleanPreferencesKey("content.hide_ai_replies")
-    private val aiReplyAllowedMids = stringSetPreferencesKey("content.ai_reply_allowed_mids")
-    private val aiReplyConfirmedMids = stringSetPreferencesKey("content.ai_reply_confirmed_mids")
     private val goods = booleanPreferencesKey(ContentDisplaySettings.BLOCK_GOODS_REPLY)
     private val videoPattern = stringPreferencesKey("content.video_title_pattern")
     private val adWords = stringPreferencesKey("content.ad_video_keywords")
@@ -115,16 +114,21 @@ object ContentFilterRules {
     fun setDanmakuFilteringEnabled(value: Boolean) { danmakuEnabled.value = value }
     fun setVideoPolicy(value: ContentVideoKeywordPolicy) { videoPolicy.value = value }
 
-    fun observeSettings(context: Context): Flow<ContentFilterSnapshot> = store(context).data.map { prefs ->
+    fun observeSettings(context: Context): Flow<ContentFilterSnapshot> = combine(
+        store(context).data, AgentFilterStore.observeRules(context),
+    ) { prefs, ai ->
         ContentFilterSnapshot(
             keywords = parseCommentKeywords(prefs[words] ?: prefs[legacyWords].orEmpty()),
             scopes = prefs[scopeKey]?.map { ContentFilterScope.valueOf(it) }?.toSet()
                 ?: setOf(ContentFilterScope.COMMENT),
             blockGoodsReplies = prefs[goods] ?: false,
-            hideAiReplies = prefs[hideAiReplies] ?: DEFAULT_HIDE_AI_REPLIES,
+            hideAiReplies = ai.enabled,
             filterRepeatedReplies = prefs[repeatedReplies] ?: false,
-            aiReplyAllowedMids = prefs[aiReplyAllowedMids].orEmpty().mapNotNull(String::toLongOrNull).toSet(),
-            aiReplyConfirmedMids = prefs[aiReplyConfirmedMids].orEmpty().mapNotNull(String::toLongOrNull).toSet(),
+            aiReplyAllowedMids = ai.allowed,
+            aiReplyConfirmedMids = ai.manual,
+            aiReplyRememberedMids = ai.automatic,
+            aiReplyPolicy = ai.policy,
+            aiReplyRevision = ai.revision,
             videoTitlePattern = prefs[videoPattern].orEmpty(),
             adVideoKeywords = parseCommentKeywords(prefs[adWords].orEmpty()),
             legacyDanmakuKeywords = parseCommentKeywords(prefs[danmakuWords].orEmpty()),
@@ -173,32 +177,6 @@ object ContentFilterRules {
 
     suspend fun saveRepeatedReplyFilter(context: Context, enabled: Boolean) {
         store(context).edit { it[repeatedReplies] = enabled }
-    }
-
-    suspend fun setAiReplyFilterEnabled(context: Context, enabled: Boolean) {
-        store(context).edit { it[hideAiReplies] = enabled }
-    }
-
-    suspend fun updateAiReplyAllowlist(context: Context, addedMids: Set<Long>, removedMids: Set<Long> = emptySet()) {
-        store(context).edit { prefs ->
-            val added = addedMids.map(Long::toString).toSet()
-            prefs[aiReplyAllowedMids] = prefs[aiReplyAllowedMids].orEmpty() -
-                removedMids.map(Long::toString).toSet() + added
-            prefs[aiReplyConfirmedMids] = prefs[aiReplyConfirmedMids].orEmpty() - added
-        }
-    }
-
-    suspend fun setAiReplyAuthorConfirmed(context: Context, mid: Long, confirmed: Boolean) {
-        val uid = mid.toString()
-        store(context).edit { prefs ->
-            val current = prefs[aiReplyConfirmedMids].orEmpty()
-            if (confirmed) {
-                prefs[aiReplyConfirmedMids] = current + uid
-                prefs[aiReplyAllowedMids] = prefs[aiReplyAllowedMids].orEmpty() - uid
-            } else {
-                prefs[aiReplyConfirmedMids] = current - uid
-            }
-        }
     }
 
     suspend fun save(context: Context, text: String, scopes: Set<ContentFilterScope>) {
