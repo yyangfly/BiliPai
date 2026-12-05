@@ -806,16 +806,12 @@ interface BilibiliApi {
     ): SimpleApiResponse
 
 
-    //  [新增] 直播间点赞 (点亮/点赞上报)
+    // 直播间点赞使用签名后的表单参数。
     @retrofit2.http.FormUrlEncoded
-    @retrofit2.http.POST("https://api.live.bilibili.com/xlive/web-ucenter/v1/like/like_report_v3")
+    @retrofit2.http.POST("https://api.live.bilibili.com/xlive/app-ucenter/v1/like_info_v3/like/likeReportV3")
     suspend fun clickLikeLiveRoom(
-        @retrofit2.http.Field("click_time") clickTime: Int = 1, // 点击次数
-        @retrofit2.http.Field("room_id") roomId: Long,
-        @retrofit2.http.Field("uid") uid: Long,        // 当前用户 UID
-        @retrofit2.http.Field("anchor_id") anchorId: Long, // 主播 UID
-        @retrofit2.http.Field("csrf") csrf: String,
-        @retrofit2.http.Field("csrf_token") csrfToken: String
+        @FieldMap signedParams: @JvmSuppressWildcards Map<String, String>,
+        @retrofit2.http.Tag accountSession: AccountCookieSession,
     ): SimpleApiResponse
 
     //  进房上报（登录态，写入直播观看历史；对齐 PiliPlus roomEntryAction）
@@ -986,7 +982,10 @@ interface BilibiliApi {
 
 
     @GET("x/player/wbi/playurl")
-    suspend fun getPlayUrl(@QueryMap params: Map<String, String>): PlayUrlResponse
+    suspend fun getPlayUrl(
+        @QueryMap params: Map<String, String>,
+        @retrofit2.http.Tag transportTrace: PlaybackTransportTrace? = null,
+    ): PlayUrlResponse
     
     //  HTML5 降级方案 (无 Referer 鉴权，仅 MP4 格式)
     @GET("x/player/wbi/playurl")
@@ -1466,12 +1465,14 @@ interface BilibiliApi {
         @Query("pn") page: Int = 1
     ): com.android.purebilibili.data.model.response.RelationTagMembersResponse
 
+    @retrofit2.http.Headers("Cache-Control: no-cache, no-store")
     @GET("x/relation/tag")
     suspend fun getRelationTagFollowingUsers(
         @Query("tagid") tagId: Long,
         @Query("order_type") orderType: String = "",
         @Query("ps") pageSize: Int = 100,
-        @Query("pn") page: Int = 1
+        @Query("pn") page: Int = 1,
+        @retrofit2.http.Tag accountSession: AccountCookieSession? = null,
     ): com.android.purebilibili.data.model.response.RelationTagFollowingsResponse
     
     //  [新增] 查询视频是否已收藏
@@ -1592,7 +1593,8 @@ interface BilibiliApi {
         @Query("vmid") vmid: Long,        // 用户 mid
         @Query("pn") pn: Int = 1,         // 页码
         @Query("ps") ps: Int = 50,        // 每页数量（最大 50）
-        @Query("order_type") orderType: String = ""  // 按关注顺序
+        @Query("order_type") orderType: String = "", // 按关注顺序
+        @Header("Cache-Control") cacheControl: String? = null,
     ): FollowingsResponse
     
     // 对齐桌面 PiliPlus FanHttp.fans / Api.fans。

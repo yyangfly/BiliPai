@@ -108,7 +108,8 @@ internal val additionalSettingsDirectory = listOf(
     PlaybackSettingItem("appearance.home_up_badges_visible", "UP主标识", SettingsRootCategory.HOME_RECOMMENDATION, "home_list", { context -> com.android.purebilibili.core.store.SettingsManager.getHomeUpBadgesVisible(context).map { if (it) "开启" else "关闭" } }, target = SettingsSearchTarget.HOME_FEED),
     PlaybackSettingItem("appearance.home_refresh_tip_visible", "上次刷新提示", SettingsRootCategory.HOME_RECOMMENDATION, "home_list", { context -> com.android.purebilibili.core.store.SettingsManager.getHomeRefreshTipVisible(context).map { if (it) "开启" else "关闭" } }, target = SettingsSearchTarget.HOME_FEED),
     PlaybackSettingItem("appearance.home_refresh_count", "首页刷新条数", SettingsRootCategory.HOME_RECOMMENDATION, "home_list", { context -> com.android.purebilibili.core.store.SettingsManager.getHomeRefreshCount(context).map { "$it 条" } }, aliases = listOf("首页刷新数量", "每次刷新条数", "推荐条数", "推荐数量"), target = SettingsSearchTarget.HOME_FEED),
-    PlaybackSettingItem("appearance.refresh_locator_duration", "定位按钮停留时间", SettingsRootCategory.HOME_RECOMMENDATION, "home_list", { context -> com.android.purebilibili.core.store.SettingsManager.getHomeSettings(context).map { if (it.refreshLocatorDurationSeconds == 0) "不自动收起" else "${it.refreshLocatorDurationSeconds} 秒" } }, aliases = listOf("定位上次刷新", "存在时间", "拖动", "悬浮按钮"), target = SettingsSearchTarget.HOME_FEED),
+    PlaybackSettingItem("appearance.refresh_locator_button_visible", "定位上次刷新按钮", SettingsRootCategory.HOME_RECOMMENDATION, "home_list", { context -> com.android.purebilibili.core.store.SettingsManager.getRefreshLocatorButtonVisible(context).map { if (it) "开启" else "关闭" } }, aliases = listOf("定位上次刷新", "定位刷新按钮", "Refresh locator"), target = SettingsSearchTarget.HOME_FEED),
+    PlaybackSettingItem("appearance.refresh_locator_duration", "定位按钮停留时间", SettingsRootCategory.HOME_RECOMMENDATION, "home_list", { context -> com.android.purebilibili.core.store.SettingsManager.getHomeSettings(context).map { if (it.refreshLocatorDurationSeconds == 0) "不自动收起" else "${it.refreshLocatorDurationSeconds} 秒" } }, aliases = listOf("存在时间", "拖动", "悬浮按钮"), target = SettingsSearchTarget.HOME_FEED),
     PlaybackSettingItem("appearance.home_refresh_undo_visible", "撤销刷新按钮", SettingsRootCategory.HOME_RECOMMENDATION, "home_list", { context -> com.android.purebilibili.core.store.SettingsManager.getHomeRefreshUndoVisible(context).map { if (it) "开启" else "关闭" } }, target = SettingsSearchTarget.HOME_FEED),
     PlaybackSettingItem("appearance.show_online_count", "卡片观看人数", SettingsRootCategory.HOME_RECOMMENDATION, "home_list", { context -> com.android.purebilibili.core.store.SettingsManager.getShowCardOnlineCount(context).map { if (it) "开启" else "关闭" } }, target = SettingsSearchTarget.HOME_FEED),
     PlaybackSettingItem("appearance.home_card_frosted_glass_enabled", "卡片背景模糊", SettingsRootCategory.ANIMATION_HAPTICS, "animation_glass", { context -> com.android.purebilibili.core.store.SettingsManager.getHomeCardFrostedGlassEnabled(context).map { if (it) "开启" else "关闭" } }, target = SettingsSearchTarget.ANIMATION),
@@ -214,6 +215,7 @@ internal val additionalSettingsDirectory = listOf(
     PlaybackSettingItem("animation.blur_intensity", "模糊强度", SettingsRootCategory.ANIMATION_HAPTICS, "animation_glass", null, aliases = listOf("磨砂强度"), target = SettingsSearchTarget.ANIMATION),
     PlaybackSettingItem("navigation.is_bottom_bar_floating", "悬浮底栏", SettingsRootCategory.NAVIGATION_INTERACTION, "navigation_behavior", { context -> com.android.purebilibili.core.store.SettingsManager.getBottomBarFloating(context).map { if (it) "开启" else "关闭" } }, target = SettingsSearchTarget.BOTTOM_BAR),
     PlaybackSettingItem("navigation.phone_dock_placement", "导航栏位置", SettingsRootCategory.NAVIGATION_INTERACTION, "navigation_behavior", { context -> com.android.purebilibili.core.store.SettingsManager.getAppNavigationSettings(context).map { it.phoneDockPlacement.label } }, aliases = listOf("手机导航栏位置", "竖直 Dock", "左侧竖栏", "右侧竖栏", "单手", "左手", "右手"), target = SettingsSearchTarget.BOTTOM_BAR),
+    PlaybackSettingItem("navigation.startup_bottom_tab_id", "冷启动默认页", SettingsRootCategory.NAVIGATION_INTERACTION, "navigation_behavior", { context -> com.android.purebilibili.core.store.SettingsManager.getAppNavigationSettings(context).map { settings -> val id = settings.startupBottomTabId; if (id.isBlank()) "跟随底栏首位" else com.android.purebilibili.feature.home.components.BottomNavItem.entries.find { it.name == id }?.label ?: "跟随底栏首位" } }, aliases = listOf("启动页", "默认启动页", "冷启动页面"), target = SettingsSearchTarget.BOTTOM_BAR),
     PlaybackSettingItem("navigation.navigation_icon_cross_scale_enabled", "切换时放大图标", SettingsRootCategory.NAVIGATION_INTERACTION, "navigation_behavior", { context -> com.android.purebilibili.core.store.SettingsManager.getNavigationIconCrossScaleEnabled(context).map { if (it) "开启" else "关闭" } }, target = SettingsSearchTarget.BOTTOM_BAR),
     PlaybackSettingItem("navigation.bottom_bar_search_enabled", "底栏搜索按钮", SettingsRootCategory.NAVIGATION_INTERACTION, "navigation_behavior", { context -> com.android.purebilibili.core.store.SettingsManager.getBottomBarSearchEnabled(context).map { if (it) "开启" else "关闭" } }, target = SettingsSearchTarget.BOTTOM_BAR),
     PlaybackSettingItem("navigation.bottom_bar_search_inside_dock", "搜索图标在底栏中", SettingsRootCategory.NAVIGATION_INTERACTION, "navigation_behavior", { context -> com.android.purebilibili.core.store.SettingsManager.getBottomBarSearchInsideDock(context).map { if (it) "开启" else "关闭" } }, aliases = listOf("底栏内置搜索", "融合搜索", "Apple Music"), target = SettingsSearchTarget.BOTTOM_BAR),
@@ -255,6 +257,18 @@ internal val additionalSettingsDirectory = listOf(
     PlaybackSettingItem("appearance.is_splash_enabled", "使用开屏壁纸", SettingsRootCategory.APPEARANCE_THEME, "appearance_splash_icon", { context -> com.android.purebilibili.core.store.SettingsManager.isSplashEnabled(context).map { if (it) "开启" else "关闭" } }, target = SettingsSearchTarget.APPEARANCE),
     PlaybackSettingItem("appearance.back_to_top_button_enabled", "显示一键回顶", SettingsRootCategory.HOME_RECOMMENDATION, "home_browsing", { context -> com.android.purebilibili.core.store.BackToTopSettingsStore.isEnabled(context).map { if (it) "开启" else "关闭" } }, target = SettingsSearchTarget.HOME_FEED),
     PlaybackSettingItem("animation.skeleton_breathing_enabled", "加载占位动画", SettingsRootCategory.ANIMATION_HAPTICS, "animation_page", { context -> com.android.purebilibili.core.store.SkeletonSettingsStore.breathingEnabled(context).map { if (it) "开启" else "关闭" } }, target = SettingsSearchTarget.ANIMATION),
+    PlaybackSettingItem(
+        settingId = HOME_FEED_SOURCES_SETTING_ID,
+        title = HOME_FEED_SOURCES_TITLE,
+        page = SettingsRootCategory.HOME_RECOMMENDATION,
+        sectionKey = "home_options",
+        observeValue = { context ->
+            com.android.purebilibili.core.store.SettingsManager.getFeedSources(context).map(::formatFeedSourcesSummary)
+        },
+        aliases = listOf("推荐来源", "推荐源", "网页端", "手机端", "PC端", "桌面端", "合并推荐", "混合推荐", "交错推荐"),
+        target = SettingsSearchTarget.HOME_FEED,
+        openCategory = true,
+    ),
     PlaybackSettingItem("home.incremental_timeline_refresh_enabled", "动态刷新保留当前列表", SettingsRootCategory.HOME_RECOMMENDATION, "home_options", { context -> com.android.purebilibili.core.store.SettingsManager.getIncrementalTimelineRefresh(context).map { if (it) "开启" else "关闭" } }, target = SettingsSearchTarget.HOME_FEED, openCategory = true),
     PlaybackSettingItem("home.dynamic_image_preview_text_visible", "看动态图片时显示文字", SettingsRootCategory.HOME_RECOMMENDATION, "home_options", { context -> com.android.purebilibili.core.store.SettingsManager.getDynamicImagePreviewTextVisible(context).map { if (it) "开启" else "关闭" } }, target = SettingsSearchTarget.HOME_FEED, openCategory = true),
     PlaybackSettingItem("home.dynamic_comment_preview_visible", "显示动态评论提示", SettingsRootCategory.HOME_RECOMMENDATION, "home_options", { context -> com.android.purebilibili.core.store.home.DynamicSettingsStore.observeCommentPreviewVisible(context).map { if (it) "开启" else "关闭" } }, target = SettingsSearchTarget.HOME_FEED, openCategory = true, aliases = listOf("动态评论摘要", "动态评论预览", "相关评论")),
@@ -352,6 +366,19 @@ internal val additionalSettingsDirectory = listOf(
     PlaybackSettingItem("playback.portrait_player_collapse_mode", "浏览时缩小视频", SettingsRootCategory.FULLSCREEN_GESTURE, SettingsSearchFocusIds.PLAYBACK_FULLSCREEN, { context -> com.android.purebilibili.core.store.SettingsManager .getPortraitPlayerCollapseMode(context).map { it.label } }, target = SettingsSearchTarget.PLAYBACK),
     PlaybackSettingItem("playback.tablet_comment_panel_width_preset", "平板评论区宽度", SettingsRootCategory.FULLSCREEN_GESTURE, SettingsSearchFocusIds.PLAYBACK_FULLSCREEN, { context -> com.android.purebilibili.core.store.SettingsManager .getTabletCommentPanelWidthPreset(context).map { it.label } }, target = SettingsSearchTarget.PLAYBACK),
     PlaybackSettingItem("playback.tablet_secondary_default_tab", "大屏右侧默认显示", SettingsRootCategory.FULLSCREEN_GESTURE, SettingsSearchFocusIds.PLAYBACK_FULLSCREEN, { context -> com.android.purebilibili.core.store.SettingsManager .getTabletSecondaryDefaultTab(context).map { it.label } }, target = SettingsSearchTarget.PLAYBACK),
+    PlaybackSettingItem(
+        "playback.tablet_secondary_danmaku_actions_enabled",
+        "大屏右栏弹幕按钮",
+        SettingsRootCategory.FULLSCREEN_GESTURE,
+        SettingsSearchFocusIds.PLAYBACK_FULLSCREEN,
+        { context ->
+            com.android.purebilibili.core.store.SettingsManager
+                .getTabletSecondaryDanmakuActionsEnabled(context)
+                .map { if (it) "开启" else "关闭" }
+        },
+        aliases = listOf("发送弹幕", "弹幕开关", "隐藏弹幕按钮", "大屏分栏"),
+        target = SettingsSearchTarget.PLAYBACK,
+    ),
     PlaybackSettingItem("playback.fullscreen_mode", "默认全屏方向", SettingsRootCategory.FULLSCREEN_GESTURE, SettingsSearchFocusIds.PLAYBACK_FULLSCREEN, { context -> com.android.purebilibili.core.store.SettingsManager .getFullscreenMode(context).map { it.label } }, target = SettingsSearchTarget.PLAYBACK),
     PlaybackSettingItem("playback.fullscreen_aspect_ratio", "固定全屏比例", SettingsRootCategory.FULLSCREEN_GESTURE, SettingsSearchFocusIds.PLAYBACK_FULLSCREEN, { context -> com.android.purebilibili.core.store.SettingsManager .getFullscreenAspectRatio(context).map { it.label } }, target = SettingsSearchTarget.PLAYBACK),
     PlaybackSettingItem("playback.video_ambient_settings.strength", "环境光强度", SettingsRootCategory.FULLSCREEN_GESTURE, SettingsSearchFocusIds.PLAYBACK_FULLSCREEN, { context -> com.android.purebilibili.core.store.SettingsManager.getVideoAmbientSettings(context).map { it.strength }.map { when (it.toString()) { "0" -> "柔和"; "1" -> "标准"; "2" -> "强烈"; else -> it.toString() } } }, target = SettingsSearchTarget.PLAYBACK),

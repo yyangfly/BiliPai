@@ -143,7 +143,8 @@ fun SettingsScreen(
         .collectAsStateWithLifecycle(
             initialValue = SettingsManager.DEFAULT_AUTO_CACHE_CLEAR_THRESHOLD_GB
         )
-    val feedApiType by remember(context) { SettingsManager.getFeedApiType(context) }.collectAsStateWithLifecycle(initialValue = SettingsManager.FeedApiType.WEB
+    val feedSources by remember(context) { SettingsManager.getFeedSources(context) }.collectAsStateWithLifecycle(
+        initialValue = remember(context) { SettingsManager.getFeedSourcesSync(context) }
     )
     val autoCheckUpdateEnabled by remember(context) { SettingsManager.getAutoCheckAppUpdate(context) }
         .collectAsStateWithLifecycle(initialValue = SettingsManager.DEFAULT_AUTO_CHECK_APP_UPDATE)
@@ -910,13 +911,16 @@ fun SettingsScreen(
                     cardAnimationEnabled = state.cardAnimationEnabled,
                     isBottomBarFloating = state.isBottomBarFloating,
                     bottomBarLabelMode = state.bottomBarLabelMode,
-                    feedApiType = feedApiType,
-                    onFeedApiTypeChange = { type ->
+                    feedSources = feedSources,
+                    onFeedSourcesChange = { sources ->
                         scope.launch {
-                            SettingsManager.setFeedApiType(context, type)
+                            SettingsManager.setFeedSources(context, sources)
                             android.widget.Toast.makeText(
                                 context,
-                                context.getString(R.string.settings_feed_api_changed, localizedFeedApiTypeLabel(context, type)),
+                                context.getString(
+                                    R.string.settings_feed_api_changed,
+                                    com.android.purebilibili.feature.settings.localizedFeedSourcesSummary(context, sources),
+                                ),
                                 android.widget.Toast.LENGTH_SHORT
                             ).show()
                         }
@@ -990,17 +994,6 @@ internal fun resolveCacheClearFailureMessage(
 ): String {
     return error?.message?.takeIf { it.isNotBlank() } ?: fallbackMessage
 }
-
-private fun localizedFeedApiTypeLabel(
-    context: android.content.Context,
-    type: SettingsManager.FeedApiType,
-): String = context.getString(
-    when (type) {
-        SettingsManager.FeedApiType.WEB -> R.string.settings_feed_api_web
-        SettingsManager.FeedApiType.MOBILE -> R.string.settings_feed_api_mobile
-        SettingsManager.FeedApiType.MERGED -> R.string.settings_feed_api_merged
-    }
-)
 
 @Composable
 internal fun SettingsCategoryHeader(title: String) {
@@ -1101,8 +1094,8 @@ private fun MobileSettingsNavLayout(
     cardAnimationEnabled: Boolean,
     isBottomBarFloating: Boolean,
     bottomBarLabelMode: Int,
-    feedApiType: SettingsManager.FeedApiType,
-    onFeedApiTypeChange: (SettingsManager.FeedApiType) -> Unit,
+    feedSources: List<SettingsManager.FeedSource>,
+    onFeedSourcesChange: (List<SettingsManager.FeedSource>) -> Unit,
     incrementalTimelineRefreshEnabled: Boolean,
     onIncrementalTimelineRefreshChange: (Boolean) -> Unit,
     dynamicImagePreviewTextVisible: Boolean,
@@ -1180,7 +1173,7 @@ private fun MobileSettingsNavLayout(
         onEasterEggChange = onEasterEggChange,
         onAutoCheckUpdateChange = onAutoCheckUpdateChange,
         onAppUpdateChannelChange = onAppUpdateChannelChange,
-        onFeedApiTypeChange = onFeedApiTypeChange,
+        onFeedSourcesChange = onFeedSourcesChange,
         onIncrementalTimelineRefreshChange = onIncrementalTimelineRefreshChange,
         onDynamicImagePreviewTextVisibleChange = onDynamicImagePreviewTextVisibleChange,
         onDynamicCommentPreviewVisibleChange = onDynamicCommentPreviewVisibleChange,
@@ -1219,7 +1212,7 @@ private fun MobileSettingsNavLayout(
         buildFingerprintSubtitle = buildFingerprintSubtitle,
         versionClickCount = versionClickCount,
         versionClickThreshold = versionClickThreshold,
-        feedApiType = feedApiType,
+        feedSources = feedSources,
         incrementalTimelineRefreshEnabled = incrementalTimelineRefreshEnabled,
         dynamicImagePreviewTextVisible = dynamicImagePreviewTextVisible,
         dynamicCommentPreviewVisible = dynamicCommentPreviewVisible,

@@ -753,6 +753,7 @@ data class HomeSettings(
     val homeHeroCarouselAutoplayEnabled: Boolean = false,
     val homeRefreshTipVisible: Boolean = true, // 推荐流刷新后在旧内容分界处显示提示
     val homeRefreshCount: Int = DEFAULT_HOME_REFRESH_COUNT,
+    val refreshLocatorButtonVisible: Boolean = true,
     val refreshLocatorDurationSeconds: Int = 3, // 0 表示不自动收起
     val refreshLocatorPositionX: Float = 1f,
     val refreshLocatorPositionY: Float = 1f,
@@ -1134,6 +1135,7 @@ data class DanmakuSettings(
     val displayArea: Float = com.android.purebilibili.feature.video.danmaku.DANMAKU_DEFAULT_DISPLAY_AREA,
     val fontWeight: Int = com.android.purebilibili.feature.video.danmaku.DANMAKU_DEFAULT_FONT_WEIGHT,
     val strokeWidth: Float = com.android.purebilibili.feature.video.danmaku.DANMAKU_DEFAULT_STROKE_WIDTH,
+    val textColor: Int = 0, // 0=保持原色；非 0=统一覆盖弹幕颜色并关闭渐变
     val lineHeight: Float = com.android.purebilibili.feature.video.danmaku.DANMAKU_DEFAULT_LINE_HEIGHT,
     val scrollDurationSeconds: Float = com.android.purebilibili.feature.video.danmaku.DANMAKU_DEFAULT_SCROLL_DURATION_SECONDS,
     val staticDurationSeconds: Float = com.android.purebilibili.feature.video.danmaku.DANMAKU_DEFAULT_STATIC_DURATION_SECONDS,
@@ -1184,6 +1186,7 @@ data class AppNavigationSettings(
         com.android.purebilibili.core.store.navigation.PhoneDockPlacement.Horizontal,
     val sidebarPlacement: com.android.purebilibili.core.store.navigation.SidebarPlacement =
         com.android.purebilibili.core.store.navigation.SidebarPlacement.Left,
+    val startupBottomTabId: String = "",
 )
 
 internal data class BottomTabMigrationResult(
@@ -1929,6 +1932,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     private val KEY_HOME_WALLPAPER_EFFECT_SCOPE = intPreferencesKey("home_wallpaper_effect_scope")
     private val KEY_HOME_UP_BADGES_VISIBLE = booleanPreferencesKey("home_up_badges_visible")
     private val KEY_HOME_REFRESH_TIP_VISIBLE = booleanPreferencesKey("home_refresh_tip_visible")
+    private val KEY_REFRESH_LOCATOR_BUTTON_VISIBLE = booleanPreferencesKey("refresh_locator_button_visible")
     private val KEY_REFRESH_LOCATOR_DURATION = intPreferencesKey("refresh_locator_duration_seconds")
     private val KEY_REFRESH_LOCATOR_POSITION_X = floatPreferencesKey("refresh_locator_position_x")
     private val KEY_REFRESH_LOCATOR_POSITION_Y = floatPreferencesKey("refresh_locator_position_y")
@@ -2169,6 +2173,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
             homeRefreshCount = normalizeHomeRefreshCount(
                 preferences[KEY_HOME_REFRESH_COUNT] ?: DEFAULT_HOME_REFRESH_COUNT
             ),
+            refreshLocatorButtonVisible = preferences[KEY_REFRESH_LOCATOR_BUTTON_VISIBLE] ?: true,
             refreshLocatorDurationSeconds = preferences[KEY_REFRESH_LOCATOR_DURATION] ?: 3,
             refreshLocatorPositionX = preferences[KEY_REFRESH_LOCATOR_POSITION_X] ?: 1f,
             refreshLocatorPositionY = preferences[KEY_REFRESH_LOCATOR_POSITION_Y] ?: 1f,
@@ -4608,6 +4613,14 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     fun getHomeRefreshTipVisible(context: Context): Flow<Boolean> = context.settingsDataStore.data
         .map { preferences -> preferences[KEY_HOME_REFRESH_TIP_VISIBLE] ?: true }
 
+    fun getRefreshLocatorButtonVisible(context: Context): Flow<Boolean> = context.settingsDataStore.data
+        .map { preferences -> preferences[KEY_REFRESH_LOCATOR_BUTTON_VISIBLE] ?: true }
+        .distinctUntilChanged()
+
+    suspend fun setRefreshLocatorButtonVisible(context: Context, visible: Boolean) {
+        context.settingsDataStore.edit { it[KEY_REFRESH_LOCATOR_BUTTON_VISIBLE] = visible }
+    }
+
     suspend fun setRefreshLocatorDurationSeconds(context: Context, seconds: Int) {
         require(seconds in listOf(0, 3, 5, 10, 30, 60))
         context.settingsDataStore.edit { it[KEY_REFRESH_LOCATOR_DURATION] = seconds }
@@ -4764,7 +4777,8 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
             editSettings = { this[KEY_APP_ICON] = normalizedKey },
             editPrefs = { putString("current_icon", normalizedKey) },
         )
-            
+        com.android.purebilibili.core.notification.syncMultiProcessAppIconKey(context, normalizedKey)
+
         com.android.purebilibili.core.util.Logger.d("SettingsManager", "App icon saved: $iconKey -> $normalizedKey, persisted to prefs: $success")
     }
 
@@ -5920,6 +5934,10 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
         return raw.coerceIn(0f, 5f)
     }
 
+    private fun normalizeDanmakuTextColor(value: Int?): Int {
+        return if (value == null || value == 0) 0 else (value or 0xFF000000.toInt())
+    }
+
     private fun normalizeDanmakuLineHeight(value: Float?): Float {
         val raw = value ?: DEFAULT_DANMAKU_LINE_HEIGHT
         if (!raw.isFinite()) return DEFAULT_DANMAKU_LINE_HEIGHT
@@ -5966,6 +5984,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     private val KEY_DANMAKU_AREA = floatPreferencesKey("danmaku_area")
     private val KEY_DANMAKU_FONT_WEIGHT = intPreferencesKey("danmaku_font_weight")
     private val KEY_DANMAKU_STROKE_WIDTH = floatPreferencesKey("danmaku_stroke_width")
+    private val KEY_DANMAKU_TEXT_COLOR = intPreferencesKey("danmaku_text_color")
     private val KEY_DANMAKU_LINE_HEIGHT = floatPreferencesKey("danmaku_line_height")
     private val KEY_DANMAKU_SCROLL_DURATION_SECONDS =
         floatPreferencesKey("danmaku_scroll_duration_seconds")
@@ -6018,6 +6037,8 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
         intPreferencesKey(buildScopedDanmakuKeyName(scope, "font_weight"))
     private fun keyDanmakuStrokeWidth(scope: DanmakuSettingsScope) =
         floatPreferencesKey(buildScopedDanmakuKeyName(scope, "stroke_width"))
+    private fun keyDanmakuTextColor(scope: DanmakuSettingsScope) =
+        intPreferencesKey(buildScopedDanmakuKeyName(scope, "text_color"))
     private fun keyDanmakuLineHeight(scope: DanmakuSettingsScope) =
         floatPreferencesKey(buildScopedDanmakuKeyName(scope, "line_height"))
     private fun keyDanmakuScrollDurationSeconds(scope: DanmakuSettingsScope) =
@@ -6173,6 +6194,14 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
                     scopeKey = keyDanmakuStrokeWidth(scope),
                     legacyKey = KEY_DANMAKU_STROKE_WIDTH,
                     defaultValue = DEFAULT_DANMAKU_STROKE_WIDTH
+                )
+            ),
+            textColor = normalizeDanmakuTextColor(
+                readScopedDanmakuPreference(
+                    preferences = preferences,
+                    scopeKey = keyDanmakuTextColor(scope),
+                    legacyKey = KEY_DANMAKU_TEXT_COLOR,
+                    defaultValue = 0
                 )
             ),
             lineHeight = normalizeDanmakuLineHeight(
@@ -6478,6 +6507,31 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     ) {
         context.settingsDataStore.edit { preferences ->
             preferences[keyDanmakuStrokeWidth(scope)] = normalizeDanmakuStrokeWidth(value)
+        }
+    }
+
+    fun getDanmakuTextColor(
+        context: Context,
+        scope: DanmakuSettingsScope = DanmakuSettingsScope.PORTRAIT
+    ): Flow<Int> = context.settingsDataStore.data
+        .map { preferences ->
+            normalizeDanmakuTextColor(
+                readScopedDanmakuPreference(
+                    preferences = preferences,
+                    scopeKey = keyDanmakuTextColor(scope),
+                    legacyKey = KEY_DANMAKU_TEXT_COLOR,
+                    defaultValue = 0
+                )
+            )
+        }
+
+    suspend fun setDanmakuTextColor(
+        context: Context,
+        value: Int,
+        scope: DanmakuSettingsScope = DanmakuSettingsScope.PORTRAIT
+    ) {
+        context.settingsDataStore.edit { preferences ->
+            preferences[keyDanmakuTextColor(scope)] = normalizeDanmakuTextColor(value)
         }
     }
 
@@ -7047,13 +7101,12 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     // ==========  推荐流 API 类型 ==========
     
     private val KEY_FEED_API_TYPE = intPreferencesKey("feed_api_type")
+    private val KEY_FEED_SOURCES = stringPreferencesKey("feed_sources")
     private val KEY_INCREMENTAL_TIMELINE_REFRESH = booleanPreferencesKey("incremental_timeline_refresh")
     private val KEY_HOME_REFRESH_COUNT = intPreferencesKey("home_refresh_count")
     
     /**
-     *  推荐流 API 类型
-     * - WEB: 平板端/Web API (x/web-interface/wbi/index/top/feed/rcmd)，使用 WBI 签名
-     * - MOBILE: 移动端 API (x/v2/feed/index)，按登录凭证选择签名，也支持匿名请求
+     *  推荐流 API 类型（旧版三选一兼容层）
      */
     enum class FeedApiType(val value: Int, val label: String, val description: String) {
         WEB(0, "网页端", "使用 B 站网页端的推荐内容"),
@@ -7064,28 +7117,97 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
             fun fromValue(value: Int): FeedApiType = entries.find { it.value == value } ?: WEB
         }
     }
-    
-    // --- 推荐流类型设置 ---
-    fun getFeedApiType(context: Context): Flow<FeedApiType> = context.settingsDataStore.data
-        .map { preferences -> 
-            FeedApiType.fromValue(preferences[KEY_FEED_API_TYPE] ?: FeedApiType.WEB.value)
+
+    /**
+     * 首页推荐来源（支持按顺序多选混排）
+     */
+    enum class FeedSource(
+        val storageKey: String,
+        val label: String,
+        val description: String,
+    ) {
+        WEB("web", "网页端", "使用网页端首页推荐接口"),
+        MOBILE("mobile", "手机端", "使用手机端推荐接口，缺少移动端登录凭证时允许匿名推荐"),
+        DESKTOP("desktop", "PC 端", "使用官方 Windows 客户端推荐参数，每次请求约 30 条");
+
+        companion object {
+            fun fromStorageKey(value: String?): FeedSource? =
+                entries.firstOrNull { it.storageKey.equals(value?.trim(), ignoreCase = true) }
+        }
+    }
+
+    internal fun resolveFeedSourcesFromLegacyType(legacyType: FeedApiType): List<FeedSource> = when (legacyType) {
+        FeedApiType.WEB -> listOf(FeedSource.WEB)
+        FeedApiType.MOBILE -> listOf(FeedSource.MOBILE)
+        FeedApiType.MERGED -> listOf(FeedSource.MOBILE, FeedSource.WEB)
+    }
+
+    internal fun normalizeFeedSources(sources: List<FeedSource>): List<FeedSource> {
+        val distinct = sources.distinct()
+        return if (distinct.isNotEmpty()) distinct else listOf(FeedSource.WEB)
+    }
+
+    internal fun encodeFeedSources(sources: List<FeedSource>): String =
+        normalizeFeedSources(sources).joinToString(",") { it.storageKey }
+
+    internal fun decodeFeedSources(raw: String?, legacyType: FeedApiType? = null): List<FeedSource> {
+        val parsed = raw
+            ?.split(',')
+            ?.mapNotNull(FeedSource::fromStorageKey)
+            ?.distinct()
+            .orEmpty()
+        if (parsed.isNotEmpty()) return parsed
+        return legacyType?.let(::resolveFeedSourcesFromLegacyType) ?: listOf(FeedSource.WEB)
+    }
+
+    internal fun deriveLegacyFeedApiType(sources: List<FeedSource>): FeedApiType {
+        val normalized = normalizeFeedSources(sources)
+        return when {
+            normalized == listOf(FeedSource.WEB) -> FeedApiType.WEB
+            normalized == listOf(FeedSource.MOBILE) -> FeedApiType.MOBILE
+            else -> FeedApiType.MERGED
+        }
+    }
+
+    fun getFeedSources(context: Context): Flow<List<FeedSource>> = context.settingsDataStore.data
+        .map { preferences ->
+            val legacy = preferences[KEY_FEED_API_TYPE]?.let(FeedApiType::fromValue)
+            decodeFeedSources(preferences[KEY_FEED_SOURCES], legacy)
         }
 
-    suspend fun setFeedApiType(context: Context, type: FeedApiType) {
-        context.settingsDataStore.edit { preferences -> 
-            preferences[KEY_FEED_API_TYPE] = type.value 
+    suspend fun setFeedSources(context: Context, sources: List<FeedSource>) {
+        val normalized = normalizeFeedSources(sources)
+        val encoded = encodeFeedSources(normalized)
+        val legacy = deriveLegacyFeedApiType(normalized)
+        context.settingsDataStore.edit { preferences ->
+            preferences[KEY_FEED_SOURCES] = encoded
+            preferences[KEY_FEED_API_TYPE] = legacy.value
         }
-        //  同步到 SharedPreferences，供 VideoRepository 同步读取
         context.getSharedPreferences("feed_api", Context.MODE_PRIVATE)
-            .edit().putInt("type", type.value).apply()
+            .edit()
+            .putString("sources", encoded)
+            .putInt("type", legacy.value)
+            .apply()
+    }
+
+    fun getFeedSourcesSync(context: Context): List<FeedSource> {
+        val prefs = context.getSharedPreferences("feed_api", Context.MODE_PRIVATE)
+        val raw = prefs.getString("sources", null)
+        val legacyValue = if (prefs.contains("type")) prefs.getInt("type", FeedApiType.WEB.value) else null
+        return decodeFeedSources(raw, legacyValue?.let(FeedApiType::fromValue))
     }
     
-    //  同步读取推荐流类型（用于 VideoRepository）
-    fun getFeedApiTypeSync(context: Context): FeedApiType {
-        val value = context.getSharedPreferences("feed_api", Context.MODE_PRIVATE)
-            .getInt("type", FeedApiType.WEB.value)
-        return FeedApiType.fromValue(value)
+    // --- 推荐流类型设置（兼容旧调用方） ---
+    fun getFeedApiType(context: Context): Flow<FeedApiType> =
+        getFeedSources(context).map(::deriveLegacyFeedApiType)
+
+    suspend fun setFeedApiType(context: Context, type: FeedApiType) {
+        setFeedSources(context, resolveFeedSourcesFromLegacyType(type))
     }
+    
+    //  同步读取推荐流类型（兼容旧调用方）
+    fun getFeedApiTypeSync(context: Context): FeedApiType =
+        deriveLegacyFeedApiType(getFeedSourcesSync(context))
 
     // --- 时间线增量刷新开关 ---
     fun getIncrementalTimelineRefresh(context: Context): Flow<Boolean> = context.settingsDataStore.data
@@ -9192,6 +9314,8 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     private val KEY_TABLET_COMMENT_PANEL_WIDTH_PRESET =
         intPreferencesKey("tablet_comment_panel_width_preset")
     private val KEY_TABLET_SECONDARY_DEFAULT_TAB = intPreferencesKey("tablet_secondary_default_tab")
+    private val KEY_TABLET_SECONDARY_DANMAKU_ACTIONS_ENABLED =
+        booleanPreferencesKey("tablet_secondary_danmaku_actions_enabled")
     private val KEY_AUTO_ENTER_FULLSCREEN = booleanPreferencesKey("auto_enter_fullscreen")
     private val KEY_AUTO_EXIT_FULLSCREEN = booleanPreferencesKey("auto_exit_fullscreen")
     private val KEY_AUTO_EXIT_FULLSCREEN_MODE = intPreferencesKey("auto_exit_fullscreen_mode")
@@ -9515,6 +9639,21 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     ) {
         context.settingsDataStore.edit { preferences ->
             preferences[KEY_TABLET_SECONDARY_DEFAULT_TAB] = tab.value
+        }
+    }
+
+    fun getTabletSecondaryDanmakuActionsEnabled(context: Context): Flow<Boolean> =
+        context.settingsDataStore.data
+            .map { preferences ->
+                preferences[KEY_TABLET_SECONDARY_DANMAKU_ACTIONS_ENABLED] ?: true
+            }
+
+    suspend fun setTabletSecondaryDanmakuActionsEnabled(
+        context: Context,
+        enabled: Boolean,
+    ) {
+        context.settingsDataStore.edit { preferences ->
+            preferences[KEY_TABLET_SECONDARY_DANMAKU_ACTIONS_ENABLED] = enabled
         }
     }
 
@@ -10126,6 +10265,8 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
                     .coerceIn(0, 100),
             settingsContainerMorphEnabled =
                 preferences[booleanPreferencesKey("settings_container_morph_enabled")] ?: true,
+            startupBottomTabId =
+                preferences[com.android.purebilibili.core.store.navigation.startupBottomTabIdPreferencesKey].orEmpty(),
         )
     }
 
@@ -10617,6 +10758,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
             BooleanShareablePreferenceDefinition(ContentDisplayPreferences.keepRecommendKey, SettingsShareSection.NAVIGATION),
             IntShareablePreferenceDefinition(ContentDisplayPreferences.homeBackgroundAutoRefreshMinutesKey, SettingsShareSection.NAVIGATION),
             BooleanShareablePreferenceDefinition(KEY_HOME_REFRESH_TIP_VISIBLE, SettingsShareSection.APPEARANCE),
+            BooleanShareablePreferenceDefinition(KEY_REFRESH_LOCATOR_BUTTON_VISIBLE, SettingsShareSection.APPEARANCE),
             IntShareablePreferenceDefinition(KEY_REFRESH_LOCATOR_DURATION, SettingsShareSection.APPEARANCE),
             BooleanShareablePreferenceDefinition(KEY_HOME_REFRESH_UNDO_VISIBLE, SettingsShareSection.APPEARANCE),
             BooleanShareablePreferenceDefinition(KEY_HOME_UP_AVATARS_VISIBLE, SettingsShareSection.APPEARANCE),
@@ -10714,6 +10856,10 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
             BooleanShareablePreferenceDefinition(KEY_HIDE_VIDEO_PAGE_STATUS_BAR, SettingsShareSection.PLAYBACK),
             IntShareablePreferenceDefinition(KEY_TABLET_COMMENT_PANEL_WIDTH_PRESET, SettingsShareSection.PLAYBACK),
             IntShareablePreferenceDefinition(KEY_TABLET_SECONDARY_DEFAULT_TAB, SettingsShareSection.PLAYBACK),
+            BooleanShareablePreferenceDefinition(
+                KEY_TABLET_SECONDARY_DANMAKU_ACTIONS_ENABLED,
+                SettingsShareSection.PLAYBACK,
+            ),
             BooleanShareablePreferenceDefinition(KEY_SHOW_CARD_ONLINE_COUNT, SettingsShareSection.APPEARANCE),
             BooleanShareablePreferenceDefinition(KEY_SHOW_ONLINE_COUNT, SettingsShareSection.PLAYBACK),
             BooleanShareablePreferenceDefinition(
@@ -10846,6 +10992,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
             ),
             IntShareablePreferenceDefinition(KEY_DYNAMIC_PAGE_LAYOUT_DIRECTION, SettingsShareSection.NAVIGATION),
             IntShareablePreferenceDefinition(KEY_FEED_API_TYPE, SettingsShareSection.NAVIGATION),
+            StringShareablePreferenceDefinition(KEY_FEED_SOURCES, SettingsShareSection.NAVIGATION),
             IntShareablePreferenceDefinition(KEY_HOME_REFRESH_COUNT, SettingsShareSection.NAVIGATION),
             BooleanShareablePreferenceDefinition(KEY_INCREMENTAL_TIMELINE_REFRESH, SettingsShareSection.NAVIGATION),
             BooleanShareablePreferenceDefinition(
@@ -11039,6 +11186,19 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
                     preferences[KEY_END_SCREEN_NEXT_COUNTDOWN_ENABLED] = legacyFlags.endScreenNextCountdownEnabled
                 }
             }
+            when {
+                KEY_FEED_SOURCES.name in appliedKeys -> {
+                    val resolved = decodeFeedSources(preferences[KEY_FEED_SOURCES])
+                    preferences[KEY_FEED_SOURCES] = encodeFeedSources(resolved)
+                    preferences[KEY_FEED_API_TYPE] = deriveLegacyFeedApiType(resolved).value
+                }
+                KEY_FEED_API_TYPE.name in appliedKeys -> {
+                    val legacy = FeedApiType.fromValue(preferences[KEY_FEED_API_TYPE] ?: FeedApiType.WEB.value)
+                    val resolved = resolveFeedSourcesFromLegacyType(legacy)
+                    preferences[KEY_FEED_SOURCES] = encodeFeedSources(resolved)
+                    preferences[KEY_FEED_API_TYPE] = deriveLegacyFeedApiType(resolved).value
+                }
+            }
         }
         ContentDisplayPreferences.syncRememberPlayerAdjustments(updated)
         if (playbackSpeedChanged) {
@@ -11131,5 +11291,24 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
             imported(KEY_VIDEO_NOTE_ENABLED, true)?.let { putBoolean(CACHE_KEY_VIDEO_NOTE_ENABLED, it) }
             imported(KEY_VIDEO_NOTE_DEFAULT_COLLAPSED, true)?.let { putBoolean(CACHE_KEY_VIDEO_NOTE_DEFAULT_COLLAPSED, it) }
         }.apply()
+        if (appliedKeys == null ||
+            KEY_FEED_SOURCES.name in appliedKeys ||
+            KEY_FEED_API_TYPE.name in appliedKeys ||
+            KEY_HOME_REFRESH_COUNT.name in appliedKeys
+        ) {
+            val legacy = preferences[KEY_FEED_API_TYPE]?.let(FeedApiType::fromValue)
+            val resolvedSources = decodeFeedSources(preferences[KEY_FEED_SOURCES], legacy)
+            val encodedSources = encodeFeedSources(resolvedSources)
+            val derivedLegacy = deriveLegacyFeedApiType(resolvedSources)
+            context.getSharedPreferences("feed_api", Context.MODE_PRIVATE).edit().apply {
+                if (appliedKeys == null || KEY_FEED_SOURCES.name in appliedKeys || KEY_FEED_API_TYPE.name in appliedKeys) {
+                    putString("sources", encodedSources)
+                    putInt("type", derivedLegacy.value)
+                }
+                imported(KEY_HOME_REFRESH_COUNT, DEFAULT_HOME_REFRESH_COUNT)?.let {
+                    putInt("home_refresh_count", normalizeHomeRefreshCount(it))
+                }
+            }.apply()
+        }
     }
 }
